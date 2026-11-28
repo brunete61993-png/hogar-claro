@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:hogar_claro/core/utils/month_key.dart';
 import 'package:hogar_claro/features/periods/domain/period_calendar.dart';
 import 'package:hogar_claro/features/shopping/domain/shopping_item.dart';
 
 void main() {
+  setUpAll(() => initializeDateFormatting('es'));
+
   group('PeriodCalendar', () {
     const nov = MonthKey(2026, 11);
     const dec = MonthKey(2026, 12);
