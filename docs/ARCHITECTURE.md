@@ -9,7 +9,7 @@ Versión para un solo hogar de dos personas, sin backend propio.
 | Usuarios | Cuentas creadas en la consola de Firebase; registro público desactivado | Dos personas fijas: no hacen falta invitaciones ni roles. Nadie más puede entrar. |
 | Hogar | Único, colecciones en la raíz de Firestore | Más simple; las reglas solo exigen sesión iniciada. |
 | Backend | Sin Cloud Functions | Plan Spark gratuito, sin tarjeta ni claves de servicio. |
-| Totales | La app los actualiza en el mismo lote atómico que cada gasto, con `FieldValue.increment` | El panel lee un documento por mes; los incrementos no pierden sumas si los dos cargan a la vez, incluso sin conexión. |
+| Totales | La app los actualiza en el mismo lote atómico que cada gasto o ingreso, con `FieldValue.increment` | El panel lee un documento por mes; los incrementos no pierden sumas si los dos cargan a la vez, incluso sin conexión. |
 | Dinero | Enteros en centésimos | Sin errores de redondeo en los saldos. |
 | Sin conexión | Caché persistente de Firestore; las escrituras no esperan al servidor | Se puede cargar un gasto en el súper sin señal. |
 | Consultas | Solo igualdad por `monthKey`, orden en el dispositivo | No requiere índices compuestos (nada que configurar). |
@@ -20,26 +20,22 @@ Versión para un solo hogar de dos personas, sin backend propio.
 ```
 members/{uid}          displayName, email
 expenses/{id}          description, merchant, category, amountMinor, currency,
-                       date, monthKey "YYYY-MM", kind, splitMode,
-                       purchasedBy, paidBy, participants[], shares{uid: centésimos},
-                       createdBy/At, updatedBy/At
-settlements/{id}       fromUid, toUid, amountMinor, date, monthKey, note
-monthlyStats/{YYYY-MM} totalMinor, expenseCount, byCategory{}, paidBy{}, consumedBy{}, net{}
-ledger/state           net{uid}  (saldo acumulado de todos los meses)
+                       date, monthKey "YYYY-MM", paidBy, createdBy/At, updatedBy/At
+incomes/{id}           description, type (salary|extra|other), amountMinor,
+                       memberUid, date, monthKey, createdBy/At, updatedBy/At
+monthlyStats/{YYYY-MM} totalMinor, expenseCount, byCategory{}, paidBy{},
+                       incomeMinor, incomeBy{}
 ```
 
-## Balances
+## Balance
 
-Por cada gasto, quien pagó suma el total y cada participante resta su parte:
-`net = pagado − lo que le tocaba ± pagos entre integrantes`. Positivo: le deben; negativo: debe.
+Es el presupuesto de la casa, no un reparto entre personas:
 
-- **Compartido:** entre los elegidos, en partes iguales, porcentajes o importes.
-- **Individual:** todo para una persona (aunque haya pagado la otra).
-- **Familiar:** entre todos los integrantes.
+`lo que queda = ingresos del mes − gastos del mes` · `ahorro % = lo que queda / ingresos`
 
-Ejemplo: Bruno aporta $12.000 y María $8.000 en gastos 50/50 → Bruno +2.000, María −2.000 → "María le debe $2.000 a Bruno".
+Por persona se muestra cuánto ingresó y cuánto gastó, sin calcular deudas. Los sueldos se pueden repetir del mes anterior con un toque.
 
-Al editar, la app aplica `después − antes` a los totales; al borrar, resta el aporte. La lógica está en `lib/features/balance/domain/aggregation.dart` y cubierta por `test/aggregation_test.dart`.
+Al guardar, editar o borrar un gasto o ingreso, la app aplica `después − antes` a `monthlyStats` en el mismo lote. La lógica está en `lib/features/balance/domain/aggregation.dart` y cubierta por `test/aggregation_test.dart`.
 
 ## Próximas fases
 

@@ -3,251 +3,267 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/theme.dart';
 import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
 import '../domain/balance.dart';
-import 'charts.dart';
-import 'settle_up_sheet.dart';
+import 'income_sheet.dart';
 
+/// Ingresos − gastos del mes: cuánto entró, cuánto salió y cuánto queda.
 class BalanceScreen extends ConsumerWidget {
   const BalanceScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(monthStatsProvider);
-    final ledger = ref.watch(ledgerProvider).valueOrNull ?? const {};
-    final settlements = ref.watch(monthSettlementsProvider).valueOrNull ?? const [];
+    final incomes = ref.watch(monthIncomesProvider).valueOrNull ?? const [];
+    final previous =
+        ref.watch(previousMonthIncomesProvider).valueOrNull ?? const [];
+    final members = ref.watch(membersProvider).valueOrNull ?? const [];
     final names = ref.watch(memberNamesProvider);
     final uid = ref.watch(currentUidProvider);
     String nameOf(String id) =>
         id == uid ? 'Vos' : names[id] ?? 'Ex integrante';
 
-    final debts = BalanceEngine.simplify(ledger);
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Balance')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          // ---- Deuda acumulada (todas las fechas) ----
-          _Section(
-            title: 'Para quedar a mano',
-            subtitle: 'Saldo acumulado de todos los meses.',
-            child: debts.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Icon(Icons.check_circle_outline, color: Color(0xFF2E7D32)),
-                        SizedBox(width: 12),
-                        Expanded(child: Text('Están todos al día.')),
-                      ],
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (final d in debts)
-                        ListTile(
-                          leading: const Icon(Icons.arrow_forward),
-                          title: Text(
-                            d.from == uid
-                                ? 'Le debés a ${nameOf(d.to)}'
-                                : d.to == uid
-                                    ? '${nameOf(d.from)} te debe'
-                                    : '${nameOf(d.from)} le debe a ${nameOf(d.to)}',
-                          ),
-                          subtitle: Text(Money.format(d.amountMinor)),
-                          trailing: FilledButton.tonal(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 40),
-                            ),
-                            onPressed: () =>
-                                showSettleUpSheet(context, debt: d),
-                            child: const Text('Saldar'),
-                          ),
-                        ),
-                    ],
-                  ),
-          ),
-
-          const SizedBox(height: 8),
-          const MonthSwitcher(),
-
-          // ---- Balance del mes ----
-          AsyncBody<MonthlyStats>(
-            value: stats,
-            data: (s) {
-              if (s.expenseCount == 0 && s.net.values.every((v) => v == 0)) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: EmptyState(
-                    icon: Icons.balance_outlined,
-                    title: 'Sin movimientos este mes',
-                  ),
-                );
-              }
-              final ids = {...s.paidBy.keys, ...s.consumedBy.keys, ...s.net.keys}
-                  .toList()
-                ..sort((a, b) => nameOf(a).compareTo(nameOf(b)));
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Section(
-                    title: 'Aportes del mes',
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 16, 16, 12),
-                      child: ContributionChart(
-                        stats: s,
-                        names: {for (final id in ids) id: nameOf(id)},
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _Section(
-                    title: 'Detalle por integrante',
-                    child: Column(
-                      children: [
-                        for (final id in ids)
-                          _MemberMonthRow(
-                            name: nameOf(id),
-                            paid: s.paidBy[id] ?? 0,
-                            consumed: s.consumedBy[id] ?? 0,
-                            net: s.net[id] ?? 0,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-
-          if (settlements.isNotEmpty) ...[
-            const SizedBox(height: 16),
+      appBar: AppBar(
+        title: const Text('Balance'),
+        bottom: const MonthSwitcher(),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.add),
+        label: const Text('Ingreso'),
+        onPressed: () => showIncomeSheet(context),
+      ),
+      body: AsyncBody<MonthlyStats>(
+        value: stats,
+        data: (s) => ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: [
+            _SummaryCard(stats: s),
+            const SizedBox(height: 12),
             _Section(
-              title: 'Pagos entre integrantes',
+              title: 'Por persona',
               child: Column(
                 children: [
-                  for (final p in settlements)
+                  for (final id in {
+                    ...members.map((m) => m.uid),
+                    ...s.incomeBy.keys,
+                    ...s.paidBy.keys,
+                  })
                     ListTile(
-                      leading: const Icon(Icons.swap_horiz),
-                      title: Text('${nameOf(p.fromUid)} → ${nameOf(p.toUid)}'),
+                      leading: MemberAvatar(name: nameOf(id)),
+                      title: Text(nameOf(id)),
                       subtitle: Text(
-                        [
-                          DateFormat.MMMd('es').format(p.date),
-                          if (p.note != null) p.note!,
-                        ].join(' · '),
+                        'Ingresó ${Money.format(s.incomeBy[id] ?? 0)} · '
+                        'Gastó ${Money.format(s.paidBy[id] ?? 0)}',
                       ),
-                      trailing: Text(Money.format(p.amountMinor)),
-                      onLongPress: p.id != null
-                          ? () => _deleteSettlement(context, ref, p)
-                          : null,
                     ),
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            _Section(
+              title: 'Ingresos del mes',
+              child: incomes.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Todavía no cargaron ingresos este mes. '
+                            'Agregá los sueldos con el botón "Ingreso".',
+                          ),
+                          if (previous.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.replay),
+                              label: Text(
+                                'Repetir los ${previous.length} del mes anterior',
+                              ),
+                              onPressed: () => _repeatPrevious(
+                                context,
+                                ref,
+                                previous,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (final i in incomes)
+                          ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  AppTheme.positive.withValues(alpha: 0.12),
+                              foregroundColor: AppTheme.positive,
+                              child: Icon(i.type.icon),
+                            ),
+                            title: Text(i.title),
+                            subtitle: Text(
+                              '${nameOf(i.memberUid)} · '
+                              '${DateFormat.MMMd('es').format(i.date)}',
+                            ),
+                            trailing: Text(
+                              '+${Money.format(i.amountMinor)}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(color: AppTheme.positive),
+                            ),
+                            onTap: () => showIncomeSheet(context, income: i),
+                          ),
+                      ],
+                    ),
+            ),
           ],
-        ],
+        ),
       ),
     );
   }
 
-  Future<void> _deleteSettlement(
+  Future<void> _repeatPrevious(
     BuildContext context,
     WidgetRef ref,
-    Settlement p,
+    List<Income> previous,
   ) async {
+    final month = ref.read(selectedMonthProvider);
+    final total = previous.fold<int>(0, (s, i) => s + i.amountMinor);
     final ok = await confirm(
       context,
-      title: 'Anular pago',
-      message: 'Se eliminará este pago y se recalcularán los saldos.',
-      confirmLabel: 'Anular',
-      destructive: true,
+      title: 'Repetir ingresos',
+      message: 'Se cargan ${previous.length} ingresos por '
+          '${Money.format(total)}. Después podés editar el que haya cambiado.',
+      confirmLabel: 'Repetir',
     );
     if (!ok || !context.mounted) return;
-    ref.read(balanceRepositoryProvider).deleteSettlement(
-          p,
-          onFailure: (e) {
-            if (context.mounted) showError(context, e);
-          },
-        );
+    final repo = ref.read(balanceRepositoryProvider);
+    final uid = ref.read(currentUidProvider);
+    for (final i in previous) {
+      repo.saveIncome(
+        i.copyToMonth(month),
+        uid: uid,
+        onFailure: (e) {
+          if (context.mounted) showError(context, e);
+        },
+      );
+    }
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, this.subtitle, required this.child});
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.stats});
 
-  final String title;
-  final String? subtitle;
-  final Widget child;
+  final MonthlyStats stats;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Text(title, style: theme.textTheme.titleMedium),
+    final balance = stats.balanceMinor;
+    final rate = stats.savingsRate;
+    final spentShare = stats.incomeMinor == 0
+        ? null
+        : (stats.totalMinor / stats.incomeMinor).clamp(0.0, 1.0);
+
+    Widget row(String label, String value, Color color) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
+              Text(
+                value,
+                style: theme.textTheme.titleMedium?.copyWith(color: color),
+              ),
+            ],
           ),
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-              child: Text(
-                subtitle!,
+        );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row('Ingresos', '+${Money.format(stats.incomeMinor)}', AppTheme.positive),
+            row('Gastos', '−${Money.format(stats.totalMinor)}', theme.colorScheme.error),
+            const Divider(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    balance >= 0 ? 'Les queda' : 'Gastaron de más',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                Text(
+                  Money.format(balance.abs()),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: balanceColor(context, balance),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            if (spentShare != null) ...[
+              const SizedBox(height: 16),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: spentShare,
+                  minHeight: 10,
+                  color: spentShare >= 1
+                      ? theme.colorScheme.error
+                      : theme.colorScheme.primary,
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                rate != null && rate >= 0
+                    ? 'Gastaron el ${100 - rate} % de lo que entró · ahorro del $rate %'
+                    : 'Los gastos superan los ingresos del mes',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            ),
-          child,
-        ],
+            ] else ...[
+              const SizedBox(height: 8),
+              Text(
+                'Cargá los ingresos del mes para ver cuánto les queda.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _MemberMonthRow extends StatelessWidget {
-  const _MemberMonthRow({
-    required this.name,
-    required this.paid,
-    required this.consumed,
-    required this.net,
-  });
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child});
 
-  final String name;
-  final int paid;
-  final int consumed;
-  final int net;
+  final String title;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        NetBalanceRow(name: name, net: net),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(72, 0, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Aportó ${Money.format(paid)}',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-              Text(
-                'Le tocó ${Money.format(consumed)}',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            child,
+          ],
         ),
-      ],
-    );
-  }
+      );
 }

@@ -7,8 +7,8 @@ rules_version = '2';
 // estar DESACTIVADO en Authentication → Configuración → Acciones del
 // usuario ("Habilitar creación"), así nadie más puede crearse una cuenta.
 //
-// Los totales (monthlyStats, ledger) los mantiene la app en el mismo lote
-// atómico que cada gasto, con incrementos.
+// Los totales mensuales (monthlyStats) los mantiene la app en el mismo
+// lote atómico que cada gasto o ingreso, con incrementos.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -71,21 +71,26 @@ service cloud.firestore {
       allow delete: if signedIn();
     }
 
-    // -------------------------------------------------------- settlements
-    match /settlements/{sid} {
+    // ------------------------------------------------------------ incomes
+    match /incomes/{iid} {
+      function validIncome(d) {
+        return d.keys().hasOnly([
+            'description', 'type', 'amountMinor', 'memberUid', 'date',
+            'monthKey', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+          && d.description is string && d.description.size() <= 60
+          && d.type in ['salary', 'extra', 'other']
+          && isAmount(d.amountMinor)
+          && d.memberUid is string
+          && d.date is timestamp
+          && d.monthKey == monthKeyOf(d.date)
+          && d.updatedBy == request.auth.uid;
+      }
+
       allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly([
-             'fromUid', 'toUid', 'amountMinor', 'date', 'monthKey', 'note',
-             'createdBy', 'createdAt'])
-        && request.resource.data.fromUid is string
-        && request.resource.data.toUid is string
-        && request.resource.data.fromUid != request.resource.data.toUid
-        && isAmount(request.resource.data.amountMinor)
-        && request.resource.data.date is timestamp
-        && request.resource.data.monthKey == monthKeyOf(request.resource.data.date)
+      allow create: if signedIn() && validIncome(request.resource.data)
         && request.resource.data.createdBy == request.auth.uid;
-      allow update: if false; // se anulan y se cargan de nuevo
+      allow update: if signedIn() && validIncome(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy;
       allow delete: if signedIn();
     }
 
@@ -94,15 +99,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if signedIn()
         && monthId.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        // consumedBy y net quedan de versiones anteriores de la app.
         && request.resource.data.keys().hasOnly([
              'totalMinor', 'expenseCount', 'byCategory', 'paidBy',
-             'consumedBy', 'net', 'updatedAt']);
-    }
-
-    match /ledger/{docId} {
-      allow read: if signedIn();
-      allow write: if signedIn() && docId == 'state'
-        && request.resource.data.keys().hasOnly(['net', 'updatedAt']);
+             'incomeMinor', 'incomeBy', 'consumedBy', 'net', 'updatedAt']);
     }
   }
 }

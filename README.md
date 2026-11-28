@@ -1,6 +1,6 @@
 # Hogar Claro
 
-App para llevar las cuentas de la casa entre dos personas (Flutter + Firebase): gastos compartidos, individuales y familiares con división automática, quién compró y quién pagó, balance del mes, "quién le debe a quién", pagos entre ustedes y gráficos.
+App para llevar las cuentas de la casa entre dos personas (Flutter + Firebase): ingresos (sueldos y extras) y gastos con quién pagó y categoría, balance del mes (ingresos − gastos = lo que queda), porcentaje de ahorro y gráficos.
 
 No usa Cloud Functions: funciona con el plan gratuito de Firebase (Spark), sin tarjeta.
 
@@ -51,10 +51,10 @@ lib/
     auth/       ingreso, recuperar y cambiar contraseña
     members/    perfil (nombre visible) de cada integrante
     expenses/   gastos, categorías, cálculo de partes
-    balance/    totales mensuales, saldo acumulado, pagos, gráficos
+    balance/    ingresos, totales mensuales, balance y gráficos
     dashboard/  resumen del mes
     settings/   cuenta e integrantes
-test/           división, dinero, balances y totales
+test/           dinero, cálculo de partes y totales del mes
 tool/ci/        preparación de Android en GitHub Actions
 ```
 

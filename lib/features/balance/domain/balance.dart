@@ -1,62 +1,101 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/utils/month_key.dart';
 
-/// Pago entre integrantes para saldar deudas ("María le pasó $2.000 a Bruno").
-class Settlement {
-  const Settlement({
+/// Tipo de ingreso.
+enum IncomeType {
+  salary('salary', 'Sueldo', Icons.work_outline),
+  extra('extra', 'Extra / changas', Icons.add_card_outlined),
+  other('other', 'Otro', Icons.savings_outlined);
+
+  const IncomeType(this.id, this.label, this.icon);
+
+  final String id;
+  final String label;
+  final IconData icon;
+
+  static IncomeType fromId(String? id) =>
+      IncomeType.values.firstWhere((t) => t.id == id, orElse: () => other);
+}
+
+/// Dinero que entra a la casa (sueldo, extras…), de un integrante.
+class Income {
+  const Income({
     this.id,
-    required this.fromUid,
-    required this.toUid,
+    required this.description,
+    required this.type,
     required this.amountMinor,
+    required this.memberUid,
     required this.date,
-    this.note,
     this.createdBy,
+    this.createdAt,
   });
 
-  factory Settlement.fromSnapshot(DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory Income.fromSnapshot(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const <String, dynamic>{};
-    return Settlement(
+    return Income(
       id: doc.id,
-      fromUid: d['fromUid'] as String? ?? '',
-      toUid: d['toUid'] as String? ?? '',
+      description: d['description'] as String? ?? '',
+      type: IncomeType.fromId(d['type'] as String?),
       amountMinor: (d['amountMinor'] as num?)?.toInt() ?? 0,
+      memberUid: d['memberUid'] as String? ?? '',
       date: (d['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      note: d['note'] as String?,
       createdBy: d['createdBy'] as String?,
+      createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
     );
   }
 
   final String? id;
-  final String fromUid;
-  final String toUid;
+  final String description;
+  final IncomeType type;
   final int amountMinor;
+
+  /// De quién es el ingreso.
+  final String memberUid;
   final DateTime date;
-  final String? note;
   final String? createdBy;
+  final DateTime? createdAt;
+
+  String get title => description.trim().isEmpty ? type.label : description;
 
   /// Mes con el que se guarda y se suma a los totales.
   String get monthKeyForStorage => MonthKey.fromDate(date).id;
 
-  Map<String, dynamic> toFirestore(String uid) {
-    // Mediodía local, igual que en los gastos (ver Expense.toFirestore).
+  /// Copia para otro mes (p. ej. repetir el sueldo del mes anterior).
+  Income copyToMonth(MonthKey month) => Income(
+        description: description,
+        type: type,
+        amountMinor: amountMinor,
+        memberUid: memberUid,
+        date: DateTime(
+          month.year,
+          month.month,
+          date.day.clamp(1, DateUtils.getDaysInMonth(month.year, month.month)),
+        ),
+      );
+
+  Map<String, dynamic> toFirestore({required bool isNew, required String uid}) {
+    // Mediodía local: el mes coincide con el que validan las reglas (UTC).
     final day = DateTime(date.year, date.month, date.day, 12);
     return {
-        'fromUid': fromUid,
-        'toUid': toUid,
-        'amountMinor': amountMinor,
-        'date': Timestamp.fromDate(day),
-        'monthKey': MonthKey.fromDate(day).id,
-        'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
-        'createdBy': uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      };
+      'description': description.trim(),
+      'type': type.id,
+      'amountMinor': amountMinor,
+      'memberUid': memberUid,
+      'date': Timestamp.fromDate(day),
+      'monthKey': MonthKey.fromDate(day).id,
+      'updatedBy': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+      if (isNew) 'createdBy': uid,
+      if (isNew) 'createdAt': FieldValue.serverTimestamp(),
+    };
   }
 }
 
-/// Resumen mensual mantenido por la Cloud Function `onExpenseWritten`.
-/// Leer un documento por mes en lugar de cientos de gastos reduce el
-/// costo del panel de forma drástica.
+/// Totales de un mes, que la app mantiene al guardar cada gasto o ingreso.
+/// Leer un documento por mes en lugar de todos los movimientos hace que el
+/// panel sea rápido y casi gratis.
 class MonthlyStats {
   const MonthlyStats({
     required this.month,
@@ -64,8 +103,8 @@ class MonthlyStats {
     required this.expenseCount,
     required this.byCategory,
     required this.paidBy,
-    required this.consumedBy,
-    required this.net,
+    required this.incomeMinor,
+    required this.incomeBy,
   });
 
   factory MonthlyStats.empty(MonthKey month) => MonthlyStats(
@@ -74,8 +113,8 @@ class MonthlyStats {
         expenseCount: 0,
         byCategory: const {},
         paidBy: const {},
-        consumedBy: const {},
-        net: const {},
+        incomeMinor: 0,
+        incomeBy: const {},
       );
 
   factory MonthlyStats.fromSnapshot(
@@ -90,99 +129,39 @@ class MonthlyStats {
       expenseCount: (d['expenseCount'] as num?)?.toInt() ?? 0,
       byCategory: _intMap(d['byCategory']),
       paidBy: _intMap(d['paidBy']),
-      consumedBy: _intMap(d['consumedBy']),
-      net: _intMap(d['net']),
+      incomeMinor: (d['incomeMinor'] as num?)?.toInt() ?? 0,
+      incomeBy: _intMap(d['incomeBy']),
     );
   }
 
   final MonthKey month;
 
-  /// Gasto total del hogar en el mes.
+  /// Gasto total de la casa en el mes.
   final int totalMinor;
   final int expenseCount;
 
-  /// categoría → total.
+  /// categoría → total gastado.
   final Map<String, int> byCategory;
 
-  /// uid → cuánto aportó (pagó de su bolsillo).
+  /// uid → cuánto gastó (pagó de su bolsillo).
   final Map<String, int> paidBy;
 
-  /// uid → cuánto le correspondía (su parte de los gastos).
-  final Map<String, int> consumedBy;
+  /// Ingreso total de la casa en el mes.
+  final int incomeMinor;
 
-  /// uid → saldo del mes incluyendo pagos entre integrantes.
-  /// Positivo: le deben. Negativo: debe.
-  final Map<String, int> net;
+  /// uid → cuánto ingresó.
+  final Map<String, int> incomeBy;
+
+  /// Lo que queda: positivo = ahorro; negativo = gastaron más de lo que entró.
+  int get balanceMinor => incomeMinor - totalMinor;
+
+  /// Porcentaje del ingreso que se ahorró (null sin ingresos).
+  int? get savingsRate =>
+      incomeMinor == 0 ? null : (balanceMinor * 100 / incomeMinor).round();
+
+  bool get isEmpty => totalMinor == 0 && incomeMinor == 0 && expenseCount == 0;
 
   static Map<String, int> _intMap(Object? raw) => raw is Map
       ? raw.map((k, v) => MapEntry(k as String, (v as num).toInt()))
       : const {};
-}
-
-/// Una transferencia sugerida para saldar cuentas.
-class Debt {
-  const Debt({required this.from, required this.to, required this.amountMinor});
-
-  final String from;
-  final String to;
-  final int amountMinor;
-
-  @override
-  bool operator ==(Object other) =>
-      other is Debt &&
-      other.from == from &&
-      other.to == to &&
-      other.amountMinor == amountMinor;
-
-  @override
-  int get hashCode => Object.hash(from, to, amountMinor);
-
-  @override
-  String toString() => 'Debt($from → $to: $amountMinor)';
-}
-
-/// Motor de balances. La misma lógica existe en
-/// `functions/src/shared/balance.ts`; los tests de ambos lados usan los
-/// mismos casos.
-abstract final class BalanceEngine {
-  /// Convierte saldos netos en la menor cantidad práctica de transferencias
-  /// (algoritmo voraz: el mayor deudor le paga al mayor acreedor). Para
-  /// hogares (≤ 20 integrantes) el resultado es óptimo o casi óptimo y
-  /// siempre salda todo con a lo sumo n-1 transferencias.
-  static List<Debt> simplify(Map<String, int> net) {
-    final creditors = <_Entry>[];
-    final debtors = <_Entry>[];
-    net.forEach((uid, value) {
-      if (value > 0) creditors.add(_Entry(uid, value));
-      if (value < 0) debtors.add(_Entry(uid, -value));
-    });
-    int byAmount(_Entry a, _Entry b) {
-      final cmp = b.amount.compareTo(a.amount);
-      return cmp != 0 ? cmp : a.uid.compareTo(b.uid);
-    }
-
-    creditors.sort(byAmount);
-    debtors.sort(byAmount);
-
-    final result = <Debt>[];
-    var c = 0;
-    var d = 0;
-    while (c < creditors.length && d < debtors.length) {
-      final pay = creditors[c].amount < debtors[d].amount
-          ? creditors[c].amount
-          : debtors[d].amount;
-      result.add(Debt(from: debtors[d].uid, to: creditors[c].uid, amountMinor: pay));
-      creditors[c].amount -= pay;
-      debtors[d].amount -= pay;
-      if (creditors[c].amount == 0) c++;
-      if (debtors[d].amount == 0) d++;
-    }
-    return result;
-  }
-}
-
-class _Entry {
-  _Entry(this.uid, this.amount);
-  final String uid;
-  int amount;
 }

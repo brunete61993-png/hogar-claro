@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hogar_claro/core/utils/month_key.dart';
 import 'package:hogar_claro/features/balance/domain/aggregation.dart';
 import 'package:hogar_claro/features/balance/domain/balance.dart';
 import 'package:hogar_claro/features/expenses/domain/expense.dart';
@@ -8,61 +9,90 @@ import 'package:hogar_claro/features/expenses/domain/split.dart';
 Expense _expense({
   int amount = 100000,
   String paidBy = 'bruno',
-  Map<String, int> shares = const {'bruno': 50000, 'maria': 50000},
   DateTime? date,
+  ExpenseCategory category = ExpenseCategory.supermarket,
 }) =>
     Expense(
       description: 'Súper',
-      category: ExpenseCategory.supermarket,
+      category: category,
       amountMinor: amount,
       currency: 'UYU',
       date: date ?? DateTime(2026, 11, 10),
-      kind: ExpenseKind.shared,
+      kind: ExpenseKind.family,
       splitMode: SplitMode.equal,
       purchasedBy: paidBy,
       paidBy: paidBy,
-      shares: shares,
+      shares: SplitCalculator.equal(amount, ['bruno', 'maria']),
+    );
+
+Income _income({int amount = 4500000, String member = 'bruno', DateTime? date}) =>
+    Income(
+      description: 'Sueldo',
+      type: IncomeType.salary,
+      amountMinor: amount,
+      memberUid: member,
+      date: date ?? DateTime(2026, 11, 1),
+    );
+
+MonthlyStats _stats(Contribution c) => MonthlyStats(
+      month: MonthKey.parse(c.monthKey),
+      totalMinor: c.totalMinor,
+      expenseCount: c.expenseCount,
+      byCategory: c.byCategory,
+      paidBy: c.paidBy,
+      incomeMinor: c.incomeMinor,
+      incomeBy: c.incomeBy,
     );
 
 void main() {
-  test('ejemplo de la especificación: \$1.000 entre Bruno y María', () {
-    final c = Contribution.ofExpense(_expense())!;
-    expect(c.net, {'bruno': 50000, 'maria': -50000});
-    expect(c.paidBy, {'bruno': 100000});
-    expect(c.consumedBy, {'bruno': 50000, 'maria': 50000});
-  });
-
-  test('Bruno aportó 12.000 y María 8.000 → María le debe 2.000', () {
+  test('balance del mes: sueldos menos gastos', () {
     final month = Contribution.merge([
-      Contribution.ofExpense(
-        _expense(amount: 1200000, shares: {'bruno': 600000, 'maria': 600000}),
-      ),
-      Contribution.ofExpense(
-        _expense(
-          amount: 800000,
-          paidBy: 'maria',
-          shares: {'bruno': 400000, 'maria': 400000},
-        ),
-      ),
+      Contribution.ofIncome(_income(amount: 4500000)),
+      Contribution.ofIncome(_income(amount: 3500000, member: 'maria')),
+      Contribution.ofExpense(_expense(amount: 1200000)),
+      Contribution.ofExpense(_expense(amount: 800000, paidBy: 'maria')),
     ]).single;
-    expect(month.totalMinor, 2000000);
-    expect(month.paidBy, {'bruno': 1200000, 'maria': 800000});
-    expect(
-      BalanceEngine.simplify(month.net),
-      [const Debt(from: 'maria', to: 'bruno', amountMinor: 200000)],
-    );
+    final stats = _stats(month);
+
+    expect(stats.incomeMinor, 8000000); // $80.000
+    expect(stats.totalMinor, 2000000); // $20.000
+    expect(stats.balanceMinor, 6000000); // les quedan $60.000
+    expect(stats.savingsRate, 75);
+    expect(stats.incomeBy, {'bruno': 4500000, 'maria': 3500000});
+    expect(stats.paidBy, {'bruno': 1200000, 'maria': 800000});
   });
 
-  test('editar aplica después − antes', () {
-    final before = _expense();
-    final after = _expense(amount: 120000, shares: {'bruno': 60000, 'maria': 60000});
+  test('gastar más de lo que entra da saldo negativo', () {
+    final stats = _stats(
+      Contribution.merge([
+        Contribution.ofIncome(_income(amount: 1000000)),
+        Contribution.ofExpense(_expense(amount: 1500000)),
+      ]).single,
+    );
+    expect(stats.balanceMinor, -500000);
+    expect(stats.savingsRate, -50);
+  });
+
+  test('editar un ingreso aplica después − antes', () {
     final delta = Contribution.merge([
-      Contribution.ofExpense(before)?.negate(),
-      Contribution.ofExpense(after),
+      Contribution.ofIncome(_income(amount: 4500000))?.negate(),
+      Contribution.ofIncome(_income(amount: 4700000)),
+    ]).single;
+    expect(delta.incomeMinor, 200000);
+    expect(delta.incomeBy, {'bruno': 200000});
+    expect(delta.totalMinor, 0);
+  });
+
+  test('editar un gasto: cambio de importe y de categoría', () {
+    final delta = Contribution.merge([
+      Contribution.ofExpense(_expense())?.negate(),
+      Contribution.ofExpense(
+        _expense(amount: 120000, category: ExpenseCategory.home),
+      ),
     ]).single;
     expect(delta.totalMinor, 20000);
     expect(delta.expenseCount, 0);
-    expect(delta.net, {'bruno': 10000, 'maria': -10000});
+    expect(delta.byCategory, {'supermarket': -100000, 'home': 120000});
   });
 
   test('cambiar la fecha a otro mes mueve el gasto entre meses', () {
@@ -74,33 +104,21 @@ void main() {
     expect(byMonth, {'2026-11': -100000, '2026-12': 100000});
   });
 
-  test('un pago entre integrantes salda la deuda', () {
-    final total = Contribution.merge([
-      Contribution.ofExpense(_expense()),
-      Contribution.ofSettlement(
-        Settlement(
-          fromUid: 'maria',
-          toUid: 'bruno',
-          amountMinor: 50000,
-          date: DateTime(2026, 11, 20),
-        ),
-      ),
-    ]).single;
-    expect(total.net, isEmpty);
-  });
-
-  test('borrar un gasto deja todo en cero', () {
-    final e = _expense();
+  test('borrar deja todo en cero', () {
+    final i = _income();
     expect(
       Contribution.merge([
-        Contribution.ofExpense(e),
-        Contribution.ofExpense(e)?.negate(),
+        Contribution.ofIncome(i),
+        Contribution.ofIncome(i)?.negate(),
       ]),
       isEmpty,
     );
   });
 
-  test('gasto inconsistente no aporta', () {
-    expect(Contribution.ofExpense(_expense(shares: {'bruno': 1})), isNull);
+  test('repetir un sueldo en el mes siguiente respeta el día', () {
+    final copy = _income(date: DateTime(2026, 1, 31)).copyToMonth(const MonthKey(2026, 2));
+    expect(copy.date, DateTime(2026, 2, 28));
+    expect(copy.id, isNull);
+    expect(copy.amountMinor, 4500000);
   });
 }

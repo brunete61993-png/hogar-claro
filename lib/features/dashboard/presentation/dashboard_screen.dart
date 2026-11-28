@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/router.dart';
+import '../../../app/theme.dart';
 import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
@@ -18,8 +19,6 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(monthStatsProvider);
     final trend = ref.watch(trendProvider).valueOrNull ?? const [];
-    final ledger = ref.watch(ledgerProvider).valueOrNull ?? const {};
-    final uid = ref.watch(currentUidProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -35,13 +34,12 @@ class DashboardScreen extends ConsumerWidget {
         value: stats,
         data: (s) {
           final previous = trend.length >= 2 ? trend[trend.length - 2] : null;
-          final myNet = ledger[uid] ?? 0;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               _TotalCard(stats: s, previous: previous),
               const SizedBox(height: 12),
-              _MyPositionCard(net: myNet),
+              _BalanceCard(stats: s),
               if (s.totalMinor > 0) ...[
                 const SizedBox(height: 12),
                 _CardSection(
@@ -51,10 +49,10 @@ class DashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 _TopCategory(stats: s),
               ],
-              if (trend.any((m) => m.totalMinor > 0)) ...[
+              if (trend.any((m) => m.totalMinor > 0 || m.incomeMinor > 0)) ...[
                 const SizedBox(height: 12),
                 _CardSection(
-                  title: 'Últimos 6 meses',
+                  title: 'Ingresos y gastos, últimos 6 meses',
                   child: MonthlyTrendChart(months: trend),
                 ),
               ],
@@ -131,35 +129,39 @@ class _TotalCard extends StatelessWidget {
   }
 }
 
-class _MyPositionCard extends StatelessWidget {
-  const _MyPositionCard({required this.net});
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({required this.stats});
 
-  final int net;
+  final MonthlyStats stats;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (icon, text, color) = net > 0
+    final balance = stats.balanceMinor;
+    final (IconData icon, String text, Color color) = stats.incomeMinor == 0
         ? (
-            Icons.south_west,
-            'Te deben ${Money.format(net)}',
-            const Color(0xFF2E7D32),
+            Icons.add_card_outlined,
+            'Cargá los ingresos del mes',
+            theme.colorScheme.primary,
           )
-        : net < 0
+        : balance >= 0
             ? (
-                Icons.north_east,
-                'Debés ${Money.format(-net)}',
-                theme.colorScheme.error,
+                Icons.savings_outlined,
+                'Les quedan ${Money.format(balance)}',
+                AppTheme.positive,
               )
             : (
-                Icons.check_circle_outline,
-                'Estás al día con el hogar',
-                theme.colorScheme.primary,
+                Icons.warning_amber_outlined,
+                'Gastaron ${Money.format(-balance)} más de lo que entró',
+                theme.colorScheme.error,
               );
     return Card(
       child: ListTile(
         leading: Icon(icon, color: color),
         title: Text(text, style: TextStyle(color: color)),
+        subtitle: stats.incomeMinor == 0
+            ? null
+            : Text('Ingresos ${Money.format(stats.incomeMinor)}'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.go(Routes.balance),
       ),

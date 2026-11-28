@@ -11,7 +11,6 @@ import '../../../core/utils/strings.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
 import '../domain/expense.dart';
-import '../domain/split.dart';
 
 class ExpensesScreen extends ConsumerWidget {
   const ExpensesScreen({super.key});
@@ -105,13 +104,7 @@ class ExpenseTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final e = expense;
     final payer = e.paidBy == uid ? 'vos' : (names[e.paidBy] ?? 'ex integrante');
-    final myShare = e.shares[uid];
-    final kindText = switch (e.kind) {
-      ExpenseKind.individual =>
-        'de ${e.participants.firstOrNull == uid ? 'vos' : names[e.participants.firstOrNull] ?? '—'}',
-      ExpenseKind.family => 'familiar',
-      ExpenseKind.shared => 'entre ${e.participants.length}',
-    };
+    final detail = (e.merchant?.isNotEmpty ?? false) ? e.merchant! : e.category.label;
 
     return ListTile(
       onTap: () => context.push(Routes.editExpense(e.id!)),
@@ -126,35 +119,13 @@ class ExpenseTile extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        'Pagó $payer · $kindText',
+        'Pagó $payer · $detail',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            Money.format(e.amountMinor),
-            style: theme.textTheme.titleSmall?.copyWith(
-              decoration: e.isValid ? null : TextDecoration.lineThrough,
-            ),
-          ),
-          if (!e.isValid)
-            Text(
-              'Revisar división',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            )
-          else if (myShare != null && e.kind != ExpenseKind.individual)
-            Text(
-              'Tu parte ${Money.format(myShare)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-        ],
+      trailing: Text(
+        Money.format(e.amountMinor),
+        style: theme.textTheme.titleSmall,
       ),
     );
   }

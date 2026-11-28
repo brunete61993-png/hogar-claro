@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/money/money.dart';
 import '../../../core/utils/strings.dart';
-import '../../../core/widgets/common.dart';
 import '../../expenses/domain/expense_category.dart';
 import '../domain/balance.dart';
 
@@ -92,118 +91,28 @@ class CategoryPieChart extends StatelessWidget {
   }
 }
 
-/// Barras de gasto total de los últimos meses.
+/// Ingresos frente a gastos de los últimos meses.
 class MonthlyTrendChart extends StatelessWidget {
   const MonthlyTrendChart({super.key, required this.months});
 
   final List<MonthlyStats> months;
 
+  static const incomeColor = Color(0xFF2E7D32);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final maxMinor =
-        months.fold<int>(0, (m, s) => s.totalMinor > m ? s.totalMinor : m);
-    final maxY = maxMinor == 0 ? 1.0 : maxMinor / Money.minorPerUnit * 1.15;
-
-    return SizedBox(
-      height: 180,
-      child: BarChart(
-        BarChartData(
-          maxY: maxY,
-          gridData: const FlGridData(show: false),
-          borderData: FlBorderData(show: false),
-          barTouchData: BarTouchData(
-            touchTooltipData: BarTouchTooltipData(
-              getTooltipItem: (group, _, rod, __) => BarTooltipItem(
-                Money.format(months[group.x].totalMinor),
-                TextStyle(color: theme.colorScheme.onInverseSurface),
-              ),
-            ),
-          ),
-          titlesData: FlTitlesData(
-            topTitles: const AxisTitles(),
-            rightTitles: const AxisTitles(),
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 40,
-                getTitlesWidget: (value, meta) => value == meta.max
-                    ? const SizedBox.shrink()
-                    : Text(_compact(value), style: theme.textTheme.bodySmall),
-              ),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                getTitlesWidget: (value, _) {
-                  final i = value.toInt();
-                  if (i < 0 || i >= months.length) return const SizedBox();
-                  final label = months[i].month.label.split(' ').first;
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      label.substring(0, 3).capitalized,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          barGroups: [
-            for (var i = 0; i < months.length; i++)
-              BarChartGroupData(
-                x: i,
-                barRods: [
-                  BarChartRodData(
-                    toY: months[i].totalMinor / Money.minorPerUnit,
-                    width: 18,
-                    color: i == months.length - 1
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.primary.withValues(alpha: 0.35),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(6),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
+    final expenseColor = theme.colorScheme.error;
+    final maxMinor = months.fold<int>(
+      0,
+      (m, s) => [m, s.totalMinor, s.incomeMinor].reduce((a, b) => a > b ? a : b),
     );
-  }
-}
-
-/// Por integrante: cuánto aportó (pagó) frente a cuánto le correspondía.
-class ContributionChart extends StatelessWidget {
-  const ContributionChart({
-    super.key,
-    required this.stats,
-    required this.names,
-  });
-
-  final MonthlyStats stats;
-  final Map<String, String> names;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final uids = {...stats.paidBy.keys, ...stats.consumedBy.keys}.toList()
-      ..sort((a, b) => (names[a] ?? '').compareTo(names[b] ?? ''));
-    if (uids.isEmpty) return const SizedBox.shrink();
-
-    final maxMinor = [
-      ...stats.paidBy.values,
-      ...stats.consumedBy.values,
-    ].fold<int>(0, (m, v) => v > m ? v : m);
     final maxY = maxMinor == 0 ? 1.0 : maxMinor / Money.minorPerUnit * 1.15;
-    final paidColor = theme.colorScheme.primary;
-    final consumedColor = theme.colorScheme.tertiary;
 
     return Column(
       children: [
         SizedBox(
-          height: 200,
+          height: 190,
           child: BarChart(
             BarChartData(
               maxY: maxY,
@@ -211,11 +120,14 @@ class ContributionChart extends StatelessWidget {
               borderData: FlBorderData(show: false),
               barTouchData: BarTouchData(
                 touchTooltipData: BarTouchTooltipData(
-                  getTooltipItem: (group, _, rod, rodIndex) => BarTooltipItem(
-                    '${rodIndex == 0 ? 'Aportó' : 'Le tocó'}\n'
-                    '${Money.format((rod.toY * Money.minorPerUnit).round())}',
-                    TextStyle(color: theme.colorScheme.onInverseSurface),
-                  ),
+                  getTooltipItem: (group, _, rod, rodIndex) {
+                    final m = months[group.x];
+                    return BarTooltipItem(
+                      '${rodIndex == 0 ? 'Ingresos' : 'Gastos'}\n'
+                      '${Money.format(rodIndex == 0 ? m.incomeMinor : m.totalMinor)}',
+                      TextStyle(color: theme.colorScheme.onInverseSurface),
+                    );
+                  },
                 ),
               ),
               titlesData: FlTitlesData(
@@ -227,24 +139,20 @@ class ContributionChart extends StatelessWidget {
                     reservedSize: 40,
                     getTitlesWidget: (value, meta) => value == meta.max
                         ? const SizedBox.shrink()
-                        : Text(
-                            _compact(value),
-                            style: theme.textTheme.bodySmall,
-                          ),
+                        : Text(_compact(value), style: theme.textTheme.bodySmall),
                   ),
                 ),
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 28,
                     getTitlesWidget: (value, _) {
                       final i = value.toInt();
-                      if (i < 0 || i >= uids.length) return const SizedBox();
-                      final name = names[uids[i]] ?? 'Ex integrante';
+                      if (i < 0 || i >= months.length) return const SizedBox();
+                      final label = months[i].month.label.split(' ').first;
                       return Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          name.split(' ').first,
+                          label.substring(0, 3).capitalized,
                           style: theme.textTheme.bodySmall,
                         ),
                       );
@@ -253,24 +161,23 @@ class ContributionChart extends StatelessWidget {
                 ),
               ),
               barGroups: [
-                for (var i = 0; i < uids.length; i++)
+                for (var i = 0; i < months.length; i++)
                   BarChartGroupData(
                     x: i,
-                    barsSpace: 4,
+                    barsSpace: 3,
                     barRods: [
                       BarChartRodData(
-                        toY: (stats.paidBy[uids[i]] ?? 0) / Money.minorPerUnit,
-                        width: 14,
-                        color: paidColor,
+                        toY: months[i].incomeMinor / Money.minorPerUnit,
+                        width: 10,
+                        color: incomeColor,
                         borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(4),
                         ),
                       ),
                       BarChartRodData(
-                        toY: (stats.consumedBy[uids[i]] ?? 0) /
-                            Money.minorPerUnit,
-                        width: 14,
-                        color: consumedColor,
+                        toY: months[i].totalMinor / Money.minorPerUnit,
+                        width: 10,
+                        color: expenseColor,
                         borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(4),
                         ),
@@ -285,9 +192,9 @@ class ContributionChart extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _LegendDot(color: paidColor, label: 'Aportó'),
+            const _LegendDot(color: incomeColor, label: 'Ingresos'),
             const SizedBox(width: 20),
-            _LegendDot(color: consumedColor, label: 'Le tocó'),
+            _LegendDot(color: expenseColor, label: 'Gastos'),
           ],
         ),
       ],
@@ -314,36 +221,4 @@ class _LegendDot extends StatelessWidget {
           Text(label, style: Theme.of(context).textTheme.bodySmall),
         ],
       );
-}
-
-/// Fila "Nombre ............ +$ 2.000" con color por signo.
-class NetBalanceRow extends StatelessWidget {
-  const NetBalanceRow({super.key, required this.name, required this.net});
-
-  final String name;
-  final int net;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = net > 0
-        ? const Color(0xFF2E7D32)
-        : net < 0
-            ? theme.colorScheme.error
-            : theme.colorScheme.onSurfaceVariant;
-    final caption = net > 0
-        ? 'le deben'
-        : net < 0
-            ? 'debe'
-            : 'al día';
-    return ListTile(
-      leading: MemberAvatar(name: name),
-      title: Text(name),
-      subtitle: Text(caption),
-      trailing: Text(
-        '${net > 0 ? '+' : net < 0 ? '−' : ''}${Money.format(net.abs())}',
-        style: theme.textTheme.titleMedium?.copyWith(color: color),
-      ),
-    );
-  }
 }

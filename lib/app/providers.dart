@@ -91,12 +91,16 @@ final trendProvider = StreamProvider.autoDispose<List<MonthlyStats>>(
       .watchTrend(ref.watch(selectedMonthProvider)),
 );
 
-final ledgerProvider = StreamProvider.autoDispose<Map<String, int>>(
-  (ref) => ref.watch(balanceRepositoryProvider).watchLedger(),
-);
-
-final monthSettlementsProvider = StreamProvider.autoDispose<List<Settlement>>(
+final monthIncomesProvider = StreamProvider.autoDispose<List<Income>>(
   (ref) => ref
       .watch(balanceRepositoryProvider)
-      .watchSettlements(ref.watch(selectedMonthProvider)),
+      .watchIncomes(ref.watch(selectedMonthProvider)),
+);
+
+/// Ingresos del mes anterior al seleccionado (para "repetir sueldos").
+final previousMonthIncomesProvider =
+    StreamProvider.autoDispose<List<Income>>(
+  (ref) => ref
+      .watch(balanceRepositoryProvider)
+      .watchIncomes(ref.watch(selectedMonthProvider).previous),
 );

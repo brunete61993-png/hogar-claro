@@ -5,13 +5,12 @@
 abstract final class FirestorePaths {
   static const members = 'members';
   static const expenses = 'expenses';
-  static const settlements = 'settlements';
+  static const incomes = 'incomes';
   static const monthlyStats = 'monthlyStats';
-  static const ledger = 'ledger/state';
 
   static String member(String uid) => '$members/$uid';
   static String expense(String eid) => '$expenses/$eid';
-  static String settlement(String sid) => '$settlements/$sid';
+  static String income(String iid) => '$incomes/$iid';
   static String stats(String monthId) => '$monthlyStats/$monthId';
 }
 

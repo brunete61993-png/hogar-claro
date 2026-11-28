@@ -46,51 +46,55 @@ class BalanceRepository {
     });
   }
 
-  /// Saldo acumulado histórico por integrante (uid → neto).
-  Stream<Map<String, int>> watchLedger() =>
-      _db.doc(FirestorePaths.ledger).snapshots().map((d) {
-        final raw = d.data()?['net'];
-        return raw is Map
-            ? raw.map((k, v) => MapEntry(k as String, (v as num).toInt()))
-            : const <String, int>{};
-      });
-
-  /// Pagos del mes, más recientes primero (orden en el dispositivo para no
-  /// requerir índices compuestos).
-  Stream<List<Settlement>> watchSettlements(MonthKey month) => _db
-      .collection(FirestorePaths.settlements)
+  /// Ingresos del mes, más recientes primero (orden en el dispositivo
+  /// para no requerir índices compuestos).
+  Stream<List<Income>> watchIncomes(MonthKey month) => _db
+      .collection(FirestorePaths.incomes)
       .where('monthKey', isEqualTo: month.id)
       .snapshots()
       .map(
-        (s) => s.docs.map(Settlement.fromSnapshot).toList()
+        (s) => s.docs.map(Income.fromSnapshot).toList()
           ..sort((a, b) => b.date.compareTo(a.date)),
       );
 
-  void recordSettlement(
-    Settlement settlement, {
+  /// Guarda un ingreso. En una edición, [previous] es la versión anterior
+  /// (para descontar su aporte a los totales).
+  void saveIncome(
+    Income income, {
+    Income? previous,
     required String uid,
     void Function(AppException error)? onFailure,
   }) {
-    final ref = _db.collection(FirestorePaths.settlements).doc();
-    final batch = _db.batch()..set(ref, settlement.toFirestore(uid));
+    final isNew = income.id == null;
+    final col = _db.collection(FirestorePaths.incomes);
+    final ref = isNew ? col.doc() : col.doc(income.id);
+    final batch = _db.batch();
+    final data = income.toFirestore(isNew: isNew, uid: uid);
+    if (isNew) {
+      batch.set(ref, data);
+    } else {
+      batch.update(ref, data);
+    }
     addTotalsToBatch(
       _db,
       batch,
-      Contribution.merge([Contribution.ofSettlement(settlement)]),
+      Contribution.merge([
+        if (previous != null) Contribution.ofIncome(previous)?.negate(),
+        Contribution.ofIncome(income),
+      ]),
     );
     _commit(batch, onFailure);
   }
 
-  void deleteSettlement(
-    Settlement settlement, {
+  void deleteIncome(
+    Income income, {
     void Function(AppException error)? onFailure,
   }) {
-    final batch = _db.batch()
-      ..delete(_db.doc(FirestorePaths.settlement(settlement.id!)));
+    final batch = _db.batch()..delete(_db.doc(FirestorePaths.income(income.id!)));
     addTotalsToBatch(
       _db,
       batch,
-      Contribution.merge([Contribution.ofSettlement(settlement)?.negate()]),
+      Contribution.merge([Contribution.ofIncome(income)?.negate()]),
     );
     _commit(batch, onFailure);
   }
