@@ -15,6 +15,8 @@ import '../features/expenses/domain/expense.dart';
 import '../features/expenses/domain/expense_category.dart';
 import '../features/members/data/member_repository.dart';
 import '../features/members/domain/member.dart';
+import '../features/shopping/data/shopping_repository.dart';
+import '../features/shopping/domain/shopping_item.dart';
 
 // ---------------------------------------------------------------------------
 // Infraestructura (se sobrescriben en tests)
@@ -32,6 +34,8 @@ final expenseRepositoryProvider =
     Provider((ref) => ExpenseRepository(ref.watch(firestoreProvider)));
 final balanceRepositoryProvider =
     Provider((ref) => BalanceRepository(ref.watch(firestoreProvider)));
+final shoppingRepositoryProvider =
+    Provider((ref) => ShoppingRepository(ref.watch(firestoreProvider)));
 final categoryRepositoryProvider =
     Provider((ref) => CategoryRepository(ref.watch(firestoreProvider)));
 
@@ -154,3 +158,24 @@ final statsAutoRepairProvider = Provider.autoDispose<void>((ref) {
         .catchError((Object _) {}),
   );
 });
+
+// ---------------------------------------------------------------------------
+// Lista del súper
+// ---------------------------------------------------------------------------
+
+final shoppingItemsProvider = StreamProvider<List<ShoppingItem>>((ref) {
+  if (ref.watch(currentUidProvider).isEmpty) return Stream.value(const []);
+  return ref.watch(shoppingRepositoryProvider).watchItems();
+});
+
+/// Cuántos productos faltan comprar (para el aviso y el número en la pestaña).
+final pendingShoppingCountProvider = Provider<int>(
+  (ref) => (ref.watch(shoppingItemsProvider).valueOrNull ?? const [])
+      .where((i) => i.status != ShoppingStatus.inCart)
+      .length,
+);
+
+final frequentProductsProvider =
+    StreamProvider.autoDispose<List<FrequentProduct>>(
+  (ref) => ref.watch(shoppingRepositoryProvider).watchFrequent(),
+);

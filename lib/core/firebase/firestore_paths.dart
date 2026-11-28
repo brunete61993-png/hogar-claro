@@ -7,6 +7,8 @@ abstract final class FirestorePaths {
   static const expenses = 'expenses';
   static const incomes = 'incomes';
   static const categories = 'categories';
+  static const shoppingItems = 'shoppingItems';
+  static const products = 'products';
   static const monthlyStats = 'monthlyStats';
 
   static String member(String uid) => '$members/$uid';

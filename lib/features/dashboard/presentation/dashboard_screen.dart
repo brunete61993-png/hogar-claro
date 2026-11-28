@@ -10,6 +10,7 @@ import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
 import '../../balance/domain/balance.dart';
 import '../../balance/presentation/charts.dart';
+import '../../shopping/domain/shopping_item.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -40,6 +41,7 @@ class DashboardScreen extends ConsumerWidget {
               _TotalCard(stats: s, previous: previous),
               const SizedBox(height: 12),
               _BalanceCard(stats: s),
+              const _ShoppingReminder(),
               if (s.totalMinor > 0) ...[
                 const SizedBox(height: 12),
                 _CardSection(
@@ -138,6 +140,40 @@ class _TotalCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Aviso de lo que falta comprar.
+class _ShoppingReminder extends ConsumerWidget {
+  const _ShoppingReminder();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = (ref.watch(shoppingItemsProvider).valueOrNull ?? const [])
+        .where((i) => i.status != ShoppingStatus.inCart)
+        .toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    final names = items.take(4).map((i) => i.name).join(', ');
+    final more = items.length > 4 ? ' y ${items.length - 4} más' : '';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        child: ListTile(
+          leading: Badge(
+            label: Text('${items.length}'),
+            child: const Icon(Icons.shopping_cart_outlined),
+          ),
+          title: Text(
+            items.length == 1
+                ? 'Falta 1 cosa del súper'
+                : 'Faltan ${items.length} cosas del súper',
+          ),
+          subtitle: Text('$names$more'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go(Routes.shopping),
         ),
       ),
     );

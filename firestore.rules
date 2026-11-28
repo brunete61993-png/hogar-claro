@@ -112,6 +112,35 @@ service cloud.firestore {
       allow delete: if signedIn();
     }
 
+    // ------------------------------------------------------ lista del súper
+    match /shoppingItems/{key} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly([
+             'name', 'quantity', 'note', 'status', 'addedBy', 'addedAt',
+             'updatedAt', 'missedCount'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.status in ['pending', 'inCart', 'unavailable']
+        && (request.resource.data.get('quantity', null) == null
+            || (request.resource.data.quantity is string && request.resource.data.quantity.size() <= 20))
+        && (request.resource.data.get('note', null) == null
+            || (request.resource.data.note is string && request.resource.data.note.size() <= 60));
+      allow delete: if signedIn();
+    }
+
+    // Productos comprados alguna vez ("lo de siempre").
+    match /products/{key} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'timesAdded', 'lastAddedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.timesAdded is int;
+      allow delete: if signedIn();
+    }
+
     // ------------------------------------------------------------ totales
     match /monthlyStats/{monthId} {
       allow read: if signedIn();

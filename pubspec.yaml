@@ -27,6 +27,7 @@ dependencies:
   fl_chart: ^0.70.2
   intl: any # la versión la fija flutter_localizations
   collection: ^1.18.0
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
