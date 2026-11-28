@@ -26,7 +26,6 @@ dependencies:
   # UI y utilidades
   fl_chart: ^0.70.2
   intl: any # la versión la fija flutter_localizations
-  shared_preferences: ^2.3.0
   collection: ^1.18.0
 
 dev_dependencies:

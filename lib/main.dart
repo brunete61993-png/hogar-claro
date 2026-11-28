@@ -8,10 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
-import 'app/providers.dart';
 import 'firebase_options.dart'; // generado por `flutterfire configure`
 
 Future<void> main() async {
@@ -42,12 +40,8 @@ Future<void> main() async {
 
   Intl.defaultLocale = 'es';
   await initializeDateFormatting('es');
-  final prefs = await SharedPreferences.getInstance();
 
   runApp(
-    ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-      child: const HogarClaroApp(),
-    ),
+    const ProviderScope(child: HogarClaroApp()),
   );
 }

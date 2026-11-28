@@ -34,7 +34,7 @@ class ExpensesScreen extends ConsumerWidget {
         value: expenses,
         data: (list) {
           if (list.isEmpty) {
-            return EmptyState(
+            return const EmptyState(
               icon: Icons.receipt_long_outlined,
               title: 'Sin gastos este mes',
               message: 'Cargá el primero con el botón +.',
