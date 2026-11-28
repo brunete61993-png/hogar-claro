@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -34,14 +36,18 @@ class AuthRepository {
         );
         final user = cred.user!;
         await user.updateDisplayName(name.trim());
-        // Perfil público mínimo: lo usan las funciones al unir el usuario
-        // a un hogar (nombre visible para el resto de integrantes).
-        await _db.doc('users/${user.uid}').set({
-          'displayName': name.trim(),
-          'email': user.email,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
         await user.reload();
+        // Perfil público mínimo: lo usan las funciones al unir el usuario
+        // a un hogar. No se espera ni bloquea el registro: si falla (sin
+        // conexión, reglas aún no publicadas), las funciones usan el nombre
+        // de la cuenta de Authentication.
+        unawaited(
+          _db.doc('users/${user.uid}').set({
+            'displayName': name.trim(),
+            'email': user.email,
+            'createdAt': FieldValue.serverTimestamp(),
+          }).catchError((Object _) {}),
+        );
       });
 
   Future<void> sendPasswordReset(String email) =>

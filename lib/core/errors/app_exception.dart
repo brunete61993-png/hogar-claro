@@ -12,7 +12,16 @@ class AppException implements Exception {
   factory AppException.from(Object error) {
     if (error is AppException) return error;
     if (error is FirebaseAuthException) {
-      return AppException(_authMessage(error.code), cause: error);
+      final known = _authMessage(error.code);
+      // Códigos genéricos ("unknown", "internal-error"): el detalle real
+      // viene en el mensaje (p. ej. CONFIGURATION_NOT_FOUND).
+      final detail = error.message ?? '';
+      return AppException(
+        known.endsWith('(${error.code}).') && detail.isNotEmpty
+            ? '$known\n$detail'
+            : known,
+        cause: error,
+      );
     }
     if (error is FirebaseFunctionsException) {
       // Las funciones devuelven mensajes ya redactados para el usuario.
@@ -39,6 +48,9 @@ class AppException implements Exception {
         'too-many-requests' =>
           'Demasiados intentos. Esperá unos minutos y probá de nuevo.',
         'network-request-failed' => 'Sin conexión a internet.',
+        'operation-not-allowed' =>
+          'El registro con correo no está habilitado en Firebase '
+              '(Authentication → Método de acceso).',
         _ => 'No se pudo iniciar sesión ($code).',
       };
 
