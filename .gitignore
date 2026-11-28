@@ -1,0 +1,23 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+.idea/
+.vscode/
+
+# Firebase: se generan con `flutterfire configure` por entorno
+lib/firebase_options.dart
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+.firebaserc
+firebase-debug.log
+
+# Firma de Android: NUNCA al repositorio
+android/key.properties
+*.jks
+*.keystore
+
+functions/node_modules/
+functions/lib/
