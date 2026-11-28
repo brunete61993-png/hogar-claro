@@ -61,6 +61,28 @@ jobs:
           flutter create --org uy.hogarclaro --project-name hogar_claro --platforms android .
           rm -f test/widget_test.dart
 
+      - run: flutter pub get
+
+      # Análisis y tests van antes de la configuración de Firebase para dar
+      # resultado aunque todavía no esté el secreto. Si falta
+      # lib/firebase_options.dart, se usa uno provisorio solo para analizar.
+      - name: Análisis
+        run: |
+          if [ ! -f lib/firebase_options.dart ]; then
+            cp tool/ci/firebase_options_placeholder.dart lib/firebase_options.dart
+            touch .placeholder_options
+          fi
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Tests
+        run: flutter test
+
+      - name: Quitar configuración provisoria
+        run: |
+          if [ -f .placeholder_options ]; then
+            rm lib/firebase_options.dart .placeholder_options
+          fi
+
       - name: Configurar Firebase y Gradle
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -88,14 +110,6 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
           python3 tool/ci/enable_release_signing.py
-
-      - run: flutter pub get
-
-      - name: Análisis
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Tests
-        run: flutter test
 
       - name: Compilar APK
         run: |
