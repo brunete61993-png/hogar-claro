@@ -6,8 +6,11 @@ import '../core/utils/month_key.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/balance/data/balance_repository.dart';
 import '../features/balance/domain/balance.dart';
+import '../features/categories/data/category_repository.dart';
+import '../features/categories/domain/category.dart';
 import '../features/expenses/data/expense_repository.dart';
 import '../features/expenses/domain/expense.dart';
+import '../features/expenses/domain/expense_category.dart';
 import '../features/members/data/member_repository.dart';
 import '../features/members/domain/member.dart';
 
@@ -27,6 +30,8 @@ final expenseRepositoryProvider =
     Provider((ref) => ExpenseRepository(ref.watch(firestoreProvider)));
 final balanceRepositoryProvider =
     Provider((ref) => BalanceRepository(ref.watch(firestoreProvider)));
+final categoryRepositoryProvider =
+    Provider((ref) => CategoryRepository(ref.watch(firestoreProvider)));
 
 // ---------------------------------------------------------------------------
 // Sesión e integrantes
@@ -65,6 +70,32 @@ final myProfileProvider = Provider<AsyncValue<Member?>>((ref) {
   return ref.watch(membersProvider).whenData(
         (list) => list.where((m) => m.uid == uid).firstOrNull,
       );
+});
+
+// ---------------------------------------------------------------------------
+// Categorías
+// ---------------------------------------------------------------------------
+
+final customCategoriesProvider = StreamProvider<List<Category>>((ref) {
+  if (ref.watch(currentUidProvider).isEmpty) return Stream.value(const []);
+  return ref.watch(categoryRepositoryProvider).watchCustom();
+});
+
+/// Todas las categorías para elegir: las base y después las propias.
+final categoriesProvider = Provider<List<Category>>((ref) => [
+      for (final c in ExpenseCategory.values) Category.builtIn(c),
+      ...?ref.watch(customCategoriesProvider).valueOrNull,
+    ]);
+
+/// Busca una categoría por id; las propias eliminadas devuelven
+/// [Category.deleted].
+final categoryLookupProvider = Provider<Category Function(String id)>((ref) {
+  final byId = {for (final c in ref.watch(categoriesProvider)) c.id: c};
+  return (id) =>
+      byId[id] ??
+      (id.startsWith('c_')
+          ? Category.deleted
+          : Category.builtIn(ExpenseCategory.other));
 });
 
 // ---------------------------------------------------------------------------

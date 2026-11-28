@@ -31,7 +31,7 @@ class Contribution {
       monthKey: e.monthKeyForStorage,
       totalMinor: e.amountMinor,
       expenseCount: 1,
-      byCategory: {e.category.id: e.amountMinor},
+      byCategory: {e.categoryId: e.amountMinor},
       paidBy: {e.paidBy: e.amountMinor},
     );
   }

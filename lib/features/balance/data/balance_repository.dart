@@ -6,6 +6,7 @@ import '../../../core/errors/app_exception.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/utils/month_key.dart';
 import '../domain/aggregation.dart';
+import '../../expenses/domain/expense.dart';
 import '../domain/balance.dart';
 import 'totals_writer.dart';
 
@@ -97,6 +98,40 @@ class BalanceRepository {
       Contribution.merge([Contribution.ofIncome(income)?.negate()]),
     );
     _commit(batch, onFailure);
+  }
+
+  /// Rehace los totales de [month] sumando de nuevo todos sus gastos e
+  /// ingresos. Corrige totales desfasados (p. ej. por una versión anterior
+  /// de la app).
+  Future<void> recomputeMonth(MonthKey month) async {
+    try {
+      final expenses = await _db
+          .collection(FirestorePaths.expenses)
+          .where('monthKey', isEqualTo: month.id)
+          .get();
+      final incomes = await _db
+          .collection(FirestorePaths.incomes)
+          .where('monthKey', isEqualTo: month.id)
+          .get();
+      final total = Contribution.merge([
+        for (final d in expenses.docs)
+          Contribution.ofExpense(Expense.fromSnapshot(d)),
+        for (final d in incomes.docs)
+          Contribution.ofIncome(Income.fromSnapshot(d)),
+      ]).where((c) => c.monthKey == month.id).firstOrNull;
+      // Sin merge: reemplaza el documento completo.
+      await _db.doc(FirestorePaths.stats(month.id)).set({
+        'totalMinor': total?.totalMinor ?? 0,
+        'expenseCount': total?.expenseCount ?? 0,
+        'byCategory': total?.byCategory ?? const <String, int>{},
+        'paidBy': total?.paidBy ?? const <String, int>{},
+        'incomeMinor': total?.incomeMinor ?? 0,
+        'incomeBy': total?.incomeBy ?? const <String, int>{},
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw AppException.from(e);
+    }
   }
 
   void _commit(WriteBatch batch, void Function(AppException)? onFailure) {

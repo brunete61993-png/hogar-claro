@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -30,6 +32,18 @@ class BalanceScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Balance'),
         bottom: const MonthSwitcher(),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Más opciones',
+            onSelected: (_) => _recompute(context, ref),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'recompute',
+                child: Text('Recalcular totales del mes'),
+              ),
+            ],
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
@@ -124,6 +138,23 @@ class BalanceScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _recompute(BuildContext context, WidgetRef ref) async {
+    final month = ref.read(selectedMonthProvider);
+    try {
+      await ref
+          .read(balanceRepositoryProvider)
+          .recomputeMonth(month)
+          .timeout(const Duration(seconds: 20));
+      if (context.mounted) showMessage(context, 'Totales recalculados.');
+    } on TimeoutException {
+      if (context.mounted) {
+        showMessage(context, 'Sin conexión: se recalcula al volver la señal.');
+      }
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
   }
 
   Future<void> _repeatPrevious(

@@ -10,7 +10,6 @@ import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
 import '../../balance/domain/balance.dart';
 import '../../balance/presentation/charts.dart';
-import '../../expenses/domain/expense_category.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -44,7 +43,10 @@ class DashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 _CardSection(
                   title: 'En qué se fue',
-                  child: CategoryPieChart(byCategory: s.byCategory),
+                  child: CategoryPieChart(
+                    byCategory: s.byCategory,
+                    lookup: ref.watch(categoryLookupProvider),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 _TopCategory(stats: s),
@@ -169,19 +171,19 @@ class _BalanceCard extends StatelessWidget {
   }
 }
 
-class _TopCategory extends StatelessWidget {
+class _TopCategory extends ConsumerWidget {
   const _TopCategory({required this.stats});
 
   final MonthlyStats stats;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final top = stats.byCategory.entries.fold<MapEntry<String, int>?>(
       null,
       (best, e) => best == null || e.value > best.value ? e : best,
     );
     if (top == null) return const SizedBox.shrink();
-    final category = ExpenseCategory.fromId(top.key);
+    final category = ref.watch(categoryLookupProvider)(top.key);
     final share = (top.value * 100 / stats.totalMinor).round();
     return Card(
       child: ListTile(

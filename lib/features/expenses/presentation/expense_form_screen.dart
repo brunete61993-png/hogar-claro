@@ -9,7 +9,7 @@ import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
 import '../domain/expense.dart';
-import '../domain/expense_category.dart';
+import '../../categories/presentation/category_dialogs.dart';
 import '../domain/split.dart';
 
 /// Alta y edición de gastos. Con [expenseId] nulo crea uno nuevo.
@@ -33,7 +33,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   bool _loading = false;
   Expense? _original;
-  ExpenseCategory _category = ExpenseCategory.supermarket;
+  String _category = 'supermarket';
   DateTime _date = DateTime.now();
   String? _paidBy;
 
@@ -68,7 +68,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _amount.text = Money.toInput(expense.amountMinor);
       _description.text = expense.description;
       _merchant.text = expense.merchant ?? '';
-      _category = expense.category;
+      _category = expense.categoryId;
       _date = expense.date;
       _paidBy = expense.paidBy;
     });
@@ -107,7 +107,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       id: widget.expenseId,
       description: _description.text,
       merchant: _merchant.text,
-      category: _category,
+      categoryId: _category,
       amountMinor: amount,
       currency: householdCurrency,
       date: _date,
@@ -159,6 +159,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
     final uid = ref.watch(currentUidProvider);
     final names = ref.watch(memberNamesProvider);
+    final categories = ref.watch(categoriesProvider);
+    final selected = ref.watch(categoryLookupProvider)(_category);
     String nameOf(String id) =>
         id == uid ? '${names[id] ?? 'Vos'} (vos)' : names[id] ?? 'Ex integrante';
     final payerOptions = {
@@ -261,15 +263,46 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final c in ExpenseCategory.values)
-                  ChoiceChip(
-                    avatar: Icon(c.icon, size: 18),
-                    label: Text(c.label),
-                    selected: c == _category,
-                    onSelected: (_) => setState(() => _category = c),
+                for (final c in categories)
+                  GestureDetector(
+                    // Mantener presionada una categoría propia para borrarla.
+                    onLongPress: c.isCustom
+                        ? () => confirmDeleteCategory(context, ref, c)
+                        : null,
+                    child: ChoiceChip(
+                      avatar: Icon(c.icon, size: 18, color: c.color),
+                      label: Text(c.label),
+                      selected: c.id == _category,
+                      onSelected: (_) => setState(() => _category = c.id),
+                    ),
                   ),
+                if (!categories.any((c) => c.id == _category))
+                  ChoiceChip(
+                    avatar: Icon(selected.icon, size: 18),
+                    label: Text(selected.label),
+                    selected: true,
+                    onSelected: (_) {},
+                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 18),
+                  label: const Text('Nueva'),
+                  onPressed: () async {
+                    final id = await showNewCategoryDialog(context);
+                    if (id != null) setState(() => _category = id);
+                  },
+                ),
               ],
             ),
+            if (categories.any((c) => c.isCustom))
+              Padding(
+                padding: const EdgeInsets.only(top: 8, left: 4),
+                child: Text(
+                  'Mantené presionada una categoría tuya para borrarla.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

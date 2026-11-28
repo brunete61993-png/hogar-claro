@@ -94,6 +94,23 @@ service cloud.firestore {
       allow delete: if signedIn();
     }
 
+    // --------------------------------------------------------- categories
+    // Categorías propias (las base viven en la app).
+    match /categories/{cid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'icon', 'color', 'createdBy', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.icon is string
+        && request.resource.data.icon.size() <= 20
+        && request.resource.data.color is int
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn();
+    }
+
     // ------------------------------------------------------------ totales
     match /monthlyStats/{monthId} {
       allow read: if signedIn();

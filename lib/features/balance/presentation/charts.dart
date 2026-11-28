@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/money/money.dart';
 import '../../../core/utils/strings.dart';
-import '../../expenses/domain/expense_category.dart';
+import '../../categories/domain/category.dart';
 import '../domain/balance.dart';
 
 /// Abrevia importes para ejes: 12500000 → "125k".
@@ -15,9 +15,14 @@ String _compact(double units) {
 
 /// Torta de gasto por categoría con leyenda.
 class CategoryPieChart extends StatelessWidget {
-  const CategoryPieChart({super.key, required this.byCategory});
+  const CategoryPieChart({
+    super.key,
+    required this.byCategory,
+    required this.lookup,
+  });
 
   final Map<String, int> byCategory;
+  final Category Function(String id) lookup;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +44,7 @@ class CategoryPieChart extends StatelessWidget {
                 for (final e in entries)
                   PieChartSectionData(
                     value: e.value.toDouble(),
-                    color: ExpenseCategory.fromId(e.key).color,
+                    color: lookup(e.key).color,
                     radius: 30,
                     showTitle: false,
                   ),
@@ -59,14 +64,14 @@ class CategoryPieChart extends StatelessWidget {
                       width: 10,
                       height: 10,
                       decoration: BoxDecoration(
-                        color: ExpenseCategory.fromId(e.key).color,
+                        color: lookup(e.key).color,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        ExpenseCategory.fromId(e.key).label,
+                        lookup(e.key).label,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),

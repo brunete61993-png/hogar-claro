@@ -103,18 +103,19 @@ class ExpenseTile extends ConsumerWidget {
     final uid = ref.watch(currentUidProvider);
     final theme = Theme.of(context);
     final e = expense;
+    final category = ref.watch(categoryLookupProvider)(e.categoryId);
     final payer = e.paidBy == uid ? 'vos' : (names[e.paidBy] ?? 'ex integrante');
-    final detail = (e.merchant?.isNotEmpty ?? false) ? e.merchant! : e.category.label;
+    final detail = (e.merchant?.isNotEmpty ?? false) ? e.merchant! : category.label;
 
     return ListTile(
       onTap: () => context.push(Routes.editExpense(e.id!)),
       leading: CircleAvatar(
-        backgroundColor: e.category.color.withValues(alpha: 0.15),
-        foregroundColor: e.category.color,
-        child: Icon(e.category.icon, size: 22),
+        backgroundColor: category.color.withValues(alpha: 0.15),
+        foregroundColor: category.color,
+        child: Icon(category.icon, size: 22),
       ),
       title: Text(
-        e.description.isEmpty ? e.category.label : e.description,
+        e.description.isEmpty ? category.label : e.description,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

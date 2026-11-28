@@ -3,18 +3,17 @@ import 'package:hogar_claro/core/utils/month_key.dart';
 import 'package:hogar_claro/features/balance/domain/aggregation.dart';
 import 'package:hogar_claro/features/balance/domain/balance.dart';
 import 'package:hogar_claro/features/expenses/domain/expense.dart';
-import 'package:hogar_claro/features/expenses/domain/expense_category.dart';
 import 'package:hogar_claro/features/expenses/domain/split.dart';
 
 Expense _expense({
   int amount = 100000,
   String paidBy = 'bruno',
   DateTime? date,
-  ExpenseCategory category = ExpenseCategory.supermarket,
+  String category = 'supermarket',
 }) =>
     Expense(
       description: 'Súper',
-      category: category,
+      categoryId: category,
       amountMinor: amount,
       currency: 'UYU',
       date: date ?? DateTime(2026, 11, 10),
@@ -87,7 +86,7 @@ void main() {
     final delta = Contribution.merge([
       Contribution.ofExpense(_expense())?.negate(),
       Contribution.ofExpense(
-        _expense(amount: 120000, category: ExpenseCategory.home),
+        _expense(amount: 120000, category: 'home'),
       ),
     ]).single;
     expect(delta.totalMinor, 20000);
