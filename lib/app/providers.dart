@@ -15,6 +15,8 @@ import '../features/expenses/domain/expense.dart';
 import '../features/expenses/domain/expense_category.dart';
 import '../features/members/data/member_repository.dart';
 import '../features/members/domain/member.dart';
+import '../features/periods/data/period_repository.dart';
+import '../features/periods/domain/period_calendar.dart';
 import '../features/shopping/data/shopping_repository.dart';
 import '../features/shopping/domain/shopping_item.dart';
 
@@ -34,6 +36,8 @@ final expenseRepositoryProvider =
     Provider((ref) => ExpenseRepository(ref.watch(firestoreProvider)));
 final balanceRepositoryProvider =
     Provider((ref) => BalanceRepository(ref.watch(firestoreProvider)));
+final periodRepositoryProvider =
+    Provider((ref) => PeriodRepository(ref.watch(firestoreProvider)));
 final shoppingRepositoryProvider =
     Provider((ref) => ShoppingRepository(ref.watch(firestoreProvider)));
 final categoryRepositoryProvider =
@@ -108,6 +112,26 @@ final categoryLookupProvider = Provider<Category Function(String id)>((ref) {
 // Mes seleccionado y datos del mes
 // ---------------------------------------------------------------------------
 
+final _periodCalendarStream = StreamProvider<PeriodCalendar>((ref) {
+  if (ref.watch(currentUidProvider).isEmpty) {
+    return Stream.value(const PeriodCalendar());
+  }
+  return ref.watch(periodRepositoryProvider).watch();
+});
+
+/// Meses de la casa (algunos pueden empezar antes de su día 1).
+final periodCalendarProvider = Provider<PeriodCalendar>(
+  (ref) =>
+      ref.watch(_periodCalendarStream).valueOrNull ?? const PeriodCalendar(),
+);
+
+/// Mes de la casa en el que estamos hoy.
+final currentPeriodProvider = Provider<MonthKey>(
+  (ref) => ref.watch(periodCalendarProvider).periodOf(DateTime.now()),
+);
+
+/// Mes que se está mirando. Sigue al mes actual cuando este cambia (por
+/// ejemplo, al finalizar el mes antes de tiempo).
 final selectedMonthProvider = StateProvider<MonthKey>((_) => MonthKey.now());
 
 final monthExpensesProvider = StreamProvider.autoDispose<List<Expense>>(
@@ -178,4 +202,9 @@ final pendingShoppingCountProvider = Provider<int>(
 final frequentProductsProvider =
     StreamProvider.autoDispose<List<FrequentProduct>>(
   (ref) => ref.watch(shoppingRepositoryProvider).watchFrequent(),
+);
+
+/// Todos los productos con historial de compras (pantalla de consumo).
+final allProductsProvider = StreamProvider.autoDispose<List<FrequentProduct>>(
+  (ref) => ref.watch(shoppingRepositoryProvider).watchAllProducts(),
 );

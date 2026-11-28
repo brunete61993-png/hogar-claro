@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/firebase/firestore_paths.dart';
+import '../../../core/utils/month_key.dart';
 import '../domain/shopping_item.dart';
 
 /// Lista del súper compartida. Cada producto usa como id su nombre
@@ -80,12 +81,14 @@ class ShoppingRepository {
     ShoppingItem item, {
     String? quantity,
     String? note,
+    int? priceMinor,
     void Function(AppException error)? onFailure,
   }) =>
       _run(
         _items.doc(item.id).update({
           'quantity': _nullIfEmpty(quantity),
           'note': _nullIfEmpty(note),
+          'priceMinor': priceMinor,
           'updatedAt': FieldValue.serverTimestamp(),
         }),
         onFailure,
@@ -99,13 +102,30 @@ class ShoppingRepository {
   /// como estaba.
   void finishShopping(
     List<ShoppingItem> items, {
+    required MonthKey month,
     void Function(AppException error)? onFailure,
   }) {
     final batch = _db.batch();
+    final monthId = month.id;
     for (final item in items) {
       switch (item.status) {
         case ShoppingStatus.inCart:
-          batch.delete(_items.doc(item.id));
+          batch
+            ..delete(_items.doc(item.id))
+            // Historial de consumo: veces por mes y plata gastada.
+            ..set(
+              _products.doc(item.id),
+              {
+                'name': item.name,
+                'timesBought': FieldValue.increment(1),
+                'boughtByMonth': {monthId: FieldValue.increment(1)},
+                'lastBoughtAt': FieldValue.serverTimestamp(),
+                if (item.priceMinor != null) 'lastPrice': item.priceMinor,
+                if (item.priceMinor != null)
+                  'spentByMonth': {monthId: FieldValue.increment(item.priceMinor!)},
+              },
+              SetOptions(merge: true),
+            );
         case ShoppingStatus.unavailable:
           batch.update(_items.doc(item.id), {
             'status': ShoppingStatus.pending.id,
@@ -116,6 +136,38 @@ class ShoppingRepository {
           break;
       }
     }
+    _commit(batch, onFailure);
+  }
+
+  /// Todos los productos con su historial (para la pantalla de consumo).
+  Stream<List<FrequentProduct>> watchAllProducts() => _products.snapshots().map(
+        (s) => s.docs.map(FrequentProduct.fromSnapshot).toList(),
+      );
+
+  /// Agrega varios productos con cantidad (compra del mes). Los que ya
+  /// están en la lista quedan con la cantidad nueva.
+  void addMany(
+    Map<String, String> nameToQuantity, {
+    required String uid,
+    void Function(AppException error)? onFailure,
+  }) {
+    final batch = _db.batch();
+    nameToQuantity.forEach((name, qty) {
+      final key = productKey(name);
+      if (key.isEmpty) return;
+      batch.set(
+        _items.doc(key),
+        {
+          'name': name,
+          'quantity': _nullIfEmpty(qty),
+          'status': ShoppingStatus.pending.id,
+          'addedBy': uid,
+          'addedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    });
     _commit(batch, onFailure);
   }
 

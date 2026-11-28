@@ -28,6 +28,12 @@ class HomeShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pending = ref.watch(pendingShoppingCountProvider);
+    // Cuando cambia el mes actual (fin de mes o "Finalizar mes"), la vista
+    // lo sigue si estaba mirando el mes que terminó.
+    ref.listen(currentPeriodProvider, (previous, next) {
+      final selected = ref.read(selectedMonthProvider.notifier);
+      if (previous == null || selected.state == previous) selected.state = next;
+    });
 
     Widget icon(int index, IconData data) => index == _shoppingIndex && pending > 0
         ? Badge(label: Text('$pending'), child: Icon(data))

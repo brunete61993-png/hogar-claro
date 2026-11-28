@@ -9,6 +9,7 @@ import '../features/expenses/presentation/expense_form_screen.dart';
 import '../features/expenses/presentation/expenses_screen.dart';
 import '../features/members/presentation/profile_setup_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/shopping/presentation/consumption_screen.dart';
 import '../features/shopping/presentation/shopping_screen.dart';
 import 'home_shell.dart';
 import 'providers.dart';
@@ -22,6 +23,7 @@ abstract final class Routes {
   static const newExpense = '/gastos/nuevo';
   static String editExpense(String id) => '/gastos/$id';
   static const shopping = '/compras';
+  static const consumption = '/consumo';
   static const balance = '/balance';
   static const settings = '/ajustes';
 }
@@ -82,6 +84,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.newExpense,
         parentNavigatorKey: _rootKey,
         builder: (_, __) => const ExpenseFormScreen(),
+      ),
+      GoRoute(
+        path: Routes.consumption,
+        parentNavigatorKey: _rootKey,
+        builder: (_, __) => const ConsumptionScreen(),
       ),
       GoRoute(
         path: '/gastos/:id',

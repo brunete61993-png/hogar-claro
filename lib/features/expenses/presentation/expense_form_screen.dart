@@ -50,9 +50,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     super.initState();
     _paidBy = ref.read(currentUidProvider);
     final month = ref.read(selectedMonthProvider);
-    final now = DateTime.now();
-    // Si se está viendo un mes anterior, el gasto va a ese mes.
-    if (month.year != now.year || month.month != now.month) _date = month.start;
+    // Si se está viendo otro mes, el gasto va a ese mes.
+    if (month != ref.read(currentPeriodProvider)) {
+      _date = ref.read(periodCalendarProvider).startOf(month);
+    }
     if (_isEdit) _load();
   }
 
@@ -130,6 +131,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       purchasedBy: paidBy,
       paidBy: paidBy,
       shares: shares,
+      periodKey: ref.read(periodCalendarProvider).periodOf(_date).id,
     );
     final messenger = ScaffoldMessenger.of(context);
     ref.read(expenseRepositoryProvider).save(

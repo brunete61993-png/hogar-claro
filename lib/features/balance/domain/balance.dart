@@ -30,6 +30,7 @@ class Income {
     required this.date,
     this.createdBy,
     this.createdAt,
+    this.periodKey,
   });
 
   factory Income.fromSnapshot(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -43,6 +44,7 @@ class Income {
       date: (d['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
       createdBy: d['createdBy'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
+      periodKey: d['monthKey'] as String?,
     );
   }
 
@@ -59,11 +61,15 @@ class Income {
 
   String get title => description.trim().isEmpty ? type.label : description;
 
+  /// Mes de la casa al que pertenece (ver PeriodCalendar).
+  final String? periodKey;
+
   /// Mes con el que se guarda y se suma a los totales.
-  String get monthKeyForStorage => MonthKey.fromDate(date).id;
+  String get monthKeyForStorage => periodKey ?? MonthKey.fromDate(date).id;
 
   /// Copia para otro mes (p. ej. repetir el sueldo del mes anterior).
   Income copyToMonth(MonthKey month) => Income(
+        periodKey: month.id,
         description: description,
         type: type,
         amountMinor: amountMinor,
@@ -84,7 +90,7 @@ class Income {
       'amountMinor': amountMinor,
       'memberUid': memberUid,
       'date': Timestamp.fromDate(day),
-      'monthKey': MonthKey.fromDate(day).id,
+      'monthKey': periodKey ?? MonthKey.fromDate(day).id,
       'updatedBy': uid,
       'updatedAt': FieldValue.serverTimestamp(),
       if (isNew) 'createdBy': uid,

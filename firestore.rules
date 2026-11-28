@@ -21,6 +21,12 @@ service cloud.firestore {
       return string(ts.year()) + '-' + (ts.month() < 10 ? '0' : '') + string(ts.month());
     }
 
+    // Mes de la casa: puede ser el siguiente al de la fecha si el mes se
+    // finalizó antes ("Finalizar mes").
+    function isMonthKey(v) {
+      return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+    }
+
     function isAmount(v) {
       return v is int && v > 0 && v < 100000000000;
     }
@@ -51,7 +57,7 @@ service cloud.firestore {
           && (!('nature' in d) || d.nature in ['fixed', 'variable'])
           && isAmount(d.amountMinor)
           && d.date is timestamp
-          && d.monthKey == monthKeyOf(d.date)
+          && isMonthKey(d.monthKey)
           && d.kind in ['shared', 'individual', 'family']
           && d.splitMode in ['equal', 'percentage', 'amount']
           && d.paidBy is string
@@ -83,7 +89,7 @@ service cloud.firestore {
           && isAmount(d.amountMinor)
           && d.memberUid is string
           && d.date is timestamp
-          && d.monthKey == monthKeyOf(d.date)
+          && isMonthKey(d.monthKey)
           && d.updatedBy == request.auth.uid;
       }
 
@@ -118,7 +124,7 @@ service cloud.firestore {
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly([
              'name', 'quantity', 'note', 'status', 'addedBy', 'addedAt',
-             'updatedAt', 'missedCount'])
+             'updatedAt', 'missedCount', 'priceMinor'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
         && request.resource.data.name.size() <= 60
@@ -134,11 +140,21 @@ service cloud.firestore {
     match /products/{key} {
       allow read: if signedIn();
       allow create, update: if signedIn()
-        && request.resource.data.keys().hasOnly(['name', 'timesAdded', 'lastAddedAt'])
+        && request.resource.data.keys().hasOnly([
+             'name', 'timesAdded', 'lastAddedAt', 'timesBought', 'lastBoughtAt',
+             'lastPrice', 'boughtByMonth', 'spentByMonth'])
         && request.resource.data.name is string
-        && request.resource.data.name.size() <= 60
-        && request.resource.data.timesAdded is int;
+        && request.resource.data.name.size() <= 60;
       allow delete: if signedIn();
+    }
+
+    // --------------------------------------------------------- settings
+    // Inicio adelantado de meses ("Finalizar mes").
+    match /settings/{docId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && docId == 'periods'
+        && request.resource.data.keys().hasOnly(['starts', 'updatedAt'])
+        && request.resource.data.starts is map;
     }
 
     // ------------------------------------------------------------ totales

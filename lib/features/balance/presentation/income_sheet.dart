@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/money/money.dart';
-import '../../../core/utils/month_key.dart';
 import '../../../core/widgets/common.dart';
 import '../domain/balance.dart';
 
@@ -39,10 +38,12 @@ class _IncomeSheetState extends ConsumerState<_IncomeSheet> {
   late DateTime _date = widget.original?.date ?? _defaultDate();
   String? _error;
 
-  /// Hoy si se está viendo el mes actual; si no, el día 1 del mes elegido.
+  /// Hoy si se está viendo el mes actual; si no, el primer día del mes elegido.
   DateTime _defaultDate() {
     final month = ref.read(selectedMonthProvider);
-    return month == MonthKey.now() ? DateTime.now() : month.start;
+    return month == ref.read(currentPeriodProvider)
+        ? DateTime.now()
+        : ref.read(periodCalendarProvider).startOf(month);
   }
 
   @override
@@ -67,6 +68,7 @@ class _IncomeSheetState extends ConsumerState<_IncomeSheet> {
             amountMinor: amount,
             memberUid: _member,
             date: _date,
+            periodKey: ref.read(periodCalendarProvider).periodOf(_date).id,
           ),
           previous: widget.original,
           uid: ref.read(currentUidProvider),

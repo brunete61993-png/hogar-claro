@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/router.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
@@ -32,6 +34,11 @@ class ShoppingScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Compras'),
         actions: [
+          IconButton(
+            tooltip: 'Consumo y compra del mes',
+            icon: const Icon(Icons.insights_outlined),
+            onPressed: () => context.push(Routes.consumption),
+          ),
           IconButton(
             tooltip: 'Compartir la lista',
             icon: const Icon(Icons.share_outlined),
@@ -259,6 +266,7 @@ class _ItemTile extends ConsumerWidget {
     final details = [
       if (item.quantity?.isNotEmpty ?? false) item.quantity!,
       if (item.note?.isNotEmpty ?? false) item.note!,
+      if (item.priceMinor != null) Money.format(item.priceMinor!),
       if (item.missedCount > 0 && !inCart)
         item.missedCount == 1
             ? 'No había la última vez'
@@ -322,7 +330,7 @@ class _ItemTile extends ConsumerWidget {
             }
           },
           itemBuilder: (_) => [
-            const PopupMenuItem(value: 'edit', child: Text('Cantidad o aclaración')),
+            const PopupMenuItem(value: 'edit', child: Text('Cantidad, aclaración o precio')),
             if (!unavailable)
               const PopupMenuItem(value: 'missing', child: Text('No había')),
             const PopupMenuItem(value: 'delete', child: Text('Quitar de la lista')),
@@ -335,6 +343,9 @@ class _ItemTile extends ConsumerWidget {
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
     final qty = TextEditingController(text: item.quantity ?? '');
     final note = TextEditingController(text: item.note ?? '');
+    final price = TextEditingController(
+      text: item.priceMinor == null ? '' : Money.toInput(item.priceMinor!),
+    );
     final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -363,6 +374,19 @@ class _ItemTile extends ConsumerWidget {
                 counterText: '',
               ),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: price,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Precio (opcional)',
+                helperText: 'Lo que pagaste en total por este producto.',
+                prefixText: r'$ ',
+              ),
+            ),
           ],
         ),
         actions: [
@@ -381,10 +405,16 @@ class _ItemTile extends ConsumerWidget {
     if (save == true) {
       ref
           .read(shoppingRepositoryProvider)
-          .edit(item, quantity: qty.text, note: note.text);
+          .edit(
+            item,
+            quantity: qty.text,
+            note: note.text,
+            priceMinor: Money.parse(price.text),
+          );
     }
     qty.dispose();
     note.dispose();
+    price.dispose();
   }
 }
 
@@ -440,6 +470,7 @@ class _FinishSheetState extends ConsumerState<_FinishSheet> {
                 amount,
                 members.isEmpty ? [uid] : members,
               ),
+              periodKey: ref.read(currentPeriodProvider).id,
             ),
             uid: uid,
             onFailure: (e) => messenger.showSnackBar(
@@ -451,6 +482,7 @@ class _FinishSheetState extends ConsumerState<_FinishSheet> {
     final left = _left;
     ref.read(shoppingRepositoryProvider).finishShopping(
           widget.items,
+          month: ref.read(currentPeriodProvider),
           onFailure: (e) => messenger.showSnackBar(
             SnackBar(content: Text('No se cerró la compra: ${e.message}')),
           ),

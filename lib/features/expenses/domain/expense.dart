@@ -22,6 +22,7 @@ class Expense {
     this.createdBy,
     this.createdAt,
     this.integrity,
+    this.periodKey,
   });
 
   factory Expense.fromSnapshot(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -45,6 +46,7 @@ class Expense {
       createdBy: d['createdBy'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       integrity: d['integrity'] as String?,
+      periodKey: d['monthKey'] as String?,
     );
   }
 
@@ -81,8 +83,12 @@ class Expense {
   List<String> get participants => shares.keys.toList()..sort();
   MonthKey get month => MonthKey.fromDate(date);
 
+  /// Mes de la casa al que pertenece (puede ser el siguiente al del
+  /// calendario si ese mes se finalizó antes). Null = mes del calendario.
+  final String? periodKey;
+
   /// Mes con el que se guarda y se suma a los totales.
-  String get monthKeyForStorage => month.id;
+  String get monthKeyForStorage => periodKey ?? month.id;
 
   /// Saldo que este gasto genera para [uid]: positivo = le deben.
   int netFor(String uid) =>
@@ -101,7 +107,7 @@ class Expense {
       'amountMinor': amountMinor,
       'currency': currency,
       'date': Timestamp.fromDate(day),
-      'monthKey': MonthKey.fromDate(day).id,
+      'monthKey': periodKey ?? MonthKey.fromDate(day).id,
       'kind': kind.id,
       'splitMode': splitMode.id,
       'purchasedBy': purchasedBy,

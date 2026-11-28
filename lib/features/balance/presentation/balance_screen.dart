@@ -10,6 +10,7 @@ import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
 import '../domain/balance.dart';
+import '../../periods/presentation/close_month_sheet.dart';
 import 'income_sheet.dart';
 
 /// Ingresos − gastos del mes: cuánto entró, cuánto salió y cuánto queda.
@@ -20,6 +21,9 @@ class BalanceScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(statsAutoRepairProvider);
     final stats = ref.watch(monthStatsProvider);
+    final month = ref.watch(selectedMonthProvider);
+    final isCurrentPeriod = month == ref.watch(currentPeriodProvider);
+    final startedEarly = ref.watch(periodCalendarProvider).startedEarly(month);
     final incomes = ref.watch(monthIncomesProvider).valueOrNull ?? const [];
     final previous =
         ref.watch(previousMonthIncomesProvider).valueOrNull ?? const [];
@@ -40,14 +44,28 @@ class BalanceScreen extends ConsumerWidget {
         title: const Text('Balance'),
         bottom: const MonthSwitcher(),
         actions: [
+          if (isCurrentPeriod)
+            TextButton.icon(
+              icon: const Icon(Icons.event_available_outlined),
+              label: const Text('Finalizar mes'),
+              onPressed: () => showCloseMonthSheet(context),
+            ),
           PopupMenuButton<String>(
             tooltip: 'Más opciones',
-            onSelected: (_) => _recompute(context, ref),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            onSelected: (action) => switch (action) {
+              'reopen' => reopenMonth(context, ref, month),
+              _ => _recompute(context, ref),
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
                 value: 'recompute',
                 child: Text('Recalcular totales del mes'),
               ),
+              if (startedEarly)
+                const PopupMenuItem(
+                  value: 'reopen',
+                  child: Text('Volver a empezar el 1°'),
+                ),
             ],
           ),
         ],

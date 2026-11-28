@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../utils/month_key.dart';
-import '../utils/strings.dart';
 
-/// Selector "‹ noviembre 2026 ›" compartido por todas las pestañas.
+/// Selector "‹ Diciembre · desde 27 nov ›" compartido por todas las
+/// pestañas. Muestra los meses de la casa (pueden empezar antes del 1°).
 class MonthSwitcher extends ConsumerWidget implements PreferredSizeWidget {
   const MonthSwitcher({super.key});
 
@@ -15,7 +15,10 @@ class MonthSwitcher extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final month = ref.watch(selectedMonthProvider);
-    final isCurrent = month == MonthKey.now();
+    final current = ref.watch(currentPeriodProvider);
+    final calendar = ref.watch(periodCalendarProvider);
+    final isCurrent = month == current;
+    void set(MonthKey m) => ref.read(selectedMonthProvider.notifier).state = m;
     return SizedBox(
       height: 48,
       child: Row(
@@ -24,26 +27,22 @@ class MonthSwitcher extends ConsumerWidget implements PreferredSizeWidget {
           IconButton(
             tooltip: 'Mes anterior',
             icon: const Icon(Icons.chevron_left),
-            onPressed: () =>
-                ref.read(selectedMonthProvider.notifier).state = month.previous,
+            onPressed: () => set(month.previous),
           ),
-          TextButton(
-            onPressed: isCurrent
-                ? null
-                : () => ref.read(selectedMonthProvider.notifier).state =
-                    MonthKey.now(),
-            child: Text(
-              month.label.capitalized,
-              style: Theme.of(context).textTheme.titleMedium,
+          Flexible(
+            child: TextButton(
+              onPressed: isCurrent ? null : () => set(current),
+              child: Text(
+                calendar.labelOf(month),
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
           ),
           IconButton(
             tooltip: 'Mes siguiente',
             icon: const Icon(Icons.chevron_right),
-            onPressed: isCurrent
-                ? null
-                : () => ref.read(selectedMonthProvider.notifier).state =
-                    month.next,
+            onPressed: month.compareTo(current) >= 0 ? null : () => set(month.next),
           ),
         ],
       ),
