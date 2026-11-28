@@ -92,25 +92,25 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: Routes.dashboard,
               builder: (_, __) => const DashboardScreen(),
             ),
-          ]),
+          ],),
           StatefulShellBranch(routes: [
             GoRoute(
               path: Routes.expenses,
               builder: (_, __) => const ExpensesScreen(),
             ),
-          ]),
+          ],),
           StatefulShellBranch(routes: [
             GoRoute(
               path: Routes.balance,
               builder: (_, __) => const BalanceScreen(),
             ),
-          ]),
+          ],),
           StatefulShellBranch(routes: [
             GoRoute(
               path: Routes.household,
               builder: (_, __) => const HouseholdScreen(),
             ),
-          ]),
+          ],),
         ],
       ),
     ],
