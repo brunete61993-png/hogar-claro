@@ -161,6 +161,15 @@ class MonthlyStats {
 
   bool get isEmpty => totalMinor == 0 && incomeMinor == 0 && expenseCount == 0;
 
+  /// true si los detalles no cierran con los totales (datos escritos por
+  /// versiones anteriores de la app); se corrige recalculando el mes.
+  bool get isInconsistent {
+    int sum(Map<String, int> m) => m.values.fold(0, (a, b) => a + b);
+    return sum(incomeBy) != incomeMinor ||
+        sum(paidBy) != totalMinor ||
+        sum(byCategory) != totalMinor;
+  }
+
   static Map<String, int> _intMap(Object? raw) => raw is Map
       ? raw.map((k, v) => MapEntry(k as String, (v as num).toInt()))
       : const {};

@@ -120,4 +120,25 @@ void main() {
     expect(copy.id, isNull);
     expect(copy.amountMinor, 4500000);
   });
+
+  test('detecta totales desfasados (detalle por persona borrado)', () {
+    final ok = _stats(
+      Contribution.merge([
+        Contribution.ofIncome(_income()),
+        Contribution.ofExpense(_expense()),
+      ]).single,
+    );
+    expect(ok.isInconsistent, isFalse);
+
+    final broken = MonthlyStats(
+      month: ok.month,
+      totalMinor: ok.totalMinor,
+      expenseCount: ok.expenseCount,
+      byCategory: ok.byCategory,
+      paidBy: ok.paidBy,
+      incomeMinor: ok.incomeMinor,
+      incomeBy: const {}, // lo que dejaba la versión 1.0.9
+    );
+    expect(broken.isInconsistent, isTrue);
+  });
 }

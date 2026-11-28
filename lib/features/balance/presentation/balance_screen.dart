@@ -18,6 +18,7 @@ class BalanceScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(statsAutoRepairProvider);
     final stats = ref.watch(monthStatsProvider);
     final incomes = ref.watch(monthIncomesProvider).valueOrNull ?? const [];
     final previous =
@@ -27,6 +28,12 @@ class BalanceScreen extends ConsumerWidget {
     final uid = ref.watch(currentUidProvider);
     String nameOf(String id) =>
         id == uid ? 'Vos' : names[id] ?? 'Ex integrante';
+    // Se suma desde la lista de ingresos del mes: siempre coincide con lo
+    // que se ve abajo, aunque los totales guardados estén desfasados.
+    final incomeByMember = <String, int>{};
+    for (final i in incomes) {
+      incomeByMember[i.memberUid] = (incomeByMember[i.memberUid] ?? 0) + i.amountMinor;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -63,14 +70,14 @@ class BalanceScreen extends ConsumerWidget {
                 children: [
                   for (final id in {
                     ...members.map((m) => m.uid),
-                    ...s.incomeBy.keys,
+                    ...incomeByMember.keys,
                     ...s.paidBy.keys,
                   })
                     ListTile(
                       leading: MemberAvatar(name: nameOf(id)),
                       title: Text(nameOf(id)),
                       subtitle: Text(
-                        'Ingresó ${Money.format(s.incomeBy[id] ?? 0)} · '
+                        'Ingresó ${Money.format(incomeByMember[id] ?? 0)} · '
                         'Gastó ${Money.format(s.paidBy[id] ?? 0)}',
                       ),
                     ),

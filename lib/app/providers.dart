@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -135,3 +137,20 @@ final previousMonthIncomesProvider =
       .watch(balanceRepositoryProvider)
       .watchIncomes(ref.watch(selectedMonthProvider).previous),
 );
+
+/// Meses ya reparados en esta sesión (para no repetir).
+final _repairedMonths = <String>{};
+
+/// Si los totales del mes no cierran (por una versión anterior de la
+/// app), los recalcula solo una vez. Lo observan Resumen y Balance.
+final statsAutoRepairProvider = Provider.autoDispose<void>((ref) {
+  final stats = ref.watch(monthStatsProvider).valueOrNull;
+  if (stats == null || !stats.isInconsistent) return;
+  if (!_repairedMonths.add(stats.month.id)) return;
+  unawaited(
+    ref
+        .read(balanceRepositoryProvider)
+        .recomputeMonth(stats.month)
+        .catchError((Object _) {}),
+  );
+});

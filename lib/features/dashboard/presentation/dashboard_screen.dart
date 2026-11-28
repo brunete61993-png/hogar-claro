@@ -16,6 +16,7 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(statsAutoRepairProvider);
     final stats = ref.watch(monthStatsProvider);
     final trend = ref.watch(trendProvider).valueOrNull ?? const [];
 
