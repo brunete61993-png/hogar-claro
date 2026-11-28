@@ -53,7 +53,6 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
     }
     final messenger = ScaffoldMessenger.of(context);
     ref.read(balanceRepositoryProvider).recordSettlement(
-          ref.read(currentHouseholdIdProvider),
           Settlement(
             fromUid: widget.debt.from,
             toUid: widget.debt.to,
@@ -68,7 +67,7 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
         );
     Navigator.pop(context);
     messenger.showSnackBar(
-      const SnackBar(content: Text('Pago registrado. Los saldos se actualizan en segundos.')),
+      const SnackBar(content: Text('Pago registrado.')),
     );
   }
 

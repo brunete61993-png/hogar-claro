@@ -74,6 +74,9 @@ class Expense {
   List<String> get participants => shares.keys.toList()..sort();
   MonthKey get month => MonthKey.fromDate(date);
 
+  /// Mes con el que se guarda y se suma a los totales.
+  String get monthKeyForStorage => month.id;
+
   /// Saldo que este gasto genera para [uid]: positivo = le deben.
   int netFor(String uid) =>
       (paidBy == uid ? amountMinor : 0) - (shares[uid] ?? 0);

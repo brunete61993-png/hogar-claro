@@ -1,4 +1,3 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 /// Error de dominio con mensaje apto para mostrar al usuario.
@@ -23,13 +22,6 @@ class AppException implements Exception {
         cause: error,
       );
     }
-    if (error is FirebaseFunctionsException) {
-      // Las funciones devuelven mensajes ya redactados para el usuario.
-      return AppException(
-        error.message ?? 'No se pudo completar la operación.',
-        cause: error,
-      );
-    }
     if (error is FirebaseException) {
       return AppException(_firestoreMessage(error.code), cause: error);
     }
@@ -41,15 +33,18 @@ class AppException implements Exception {
         'user-disabled' => 'Esta cuenta está deshabilitada.',
         'user-not-found' ||
         'wrong-password' ||
-        'invalid-credential' =>
+        'invalid-credential' ||
+        'invalid-login-credentials' =>
           'Correo o contraseña incorrectos.',
+        'requires-recent-login' =>
+          'Por seguridad, cerrá sesión y volvé a entrar antes de hacer esto.',
         'email-already-in-use' => 'Ya existe una cuenta con ese correo.',
-        'weak-password' => 'La contraseña debe tener al menos 8 caracteres.',
+        'weak-password' => 'La contraseña es muy débil (mínimo 6 caracteres).',
         'too-many-requests' =>
           'Demasiados intentos. Esperá unos minutos y probá de nuevo.',
         'network-request-failed' => 'Sin conexión a internet.',
         'operation-not-allowed' =>
-          'El registro con correo no está habilitado en Firebase '
+          'El ingreso con correo no está habilitado en Firebase '
               '(Authentication → Método de acceso).',
         _ => 'No se pudo iniciar sesión ($code).',
       };

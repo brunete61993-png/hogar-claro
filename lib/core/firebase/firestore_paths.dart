@@ -1,17 +1,19 @@
-/// Rutas de Firestore centralizadas: un único lugar que coincide con
-/// `firestore.rules` y con las Cloud Functions.
+/// Rutas de Firestore. La app maneja un único hogar compartido por las
+/// personas que tengan cuenta (se crean desde la consola de Firebase),
+/// así que las colecciones están en la raíz. Coinciden con
+/// `firestore.rules`.
 abstract final class FirestorePaths {
-  static const households = 'households';
+  static const members = 'members';
+  static const expenses = 'expenses';
+  static const settlements = 'settlements';
+  static const monthlyStats = 'monthlyStats';
+  static const ledger = 'ledger/state';
 
-  static String household(String hid) => '$households/$hid';
-  static String members(String hid) => '${household(hid)}/members';
-  static String expenses(String hid) => '${household(hid)}/expenses';
-  static String expense(String hid, String eid) => '${expenses(hid)}/$eid';
-  static String settlements(String hid) => '${household(hid)}/settlements';
-  static String monthlyStats(String hid, String monthId) =>
-      '${household(hid)}/monthlyStats/$monthId';
-  static String ledger(String hid) => '${household(hid)}/ledger/state';
+  static String member(String uid) => '$members/$uid';
+  static String expense(String eid) => '$expenses/$eid';
+  static String settlement(String sid) => '$settlements/$sid';
+  static String stats(String monthId) => '$monthlyStats/$monthId';
 }
 
-/// Región de las Cloud Functions: São Paulo es la más cercana a Uruguay.
-const functionsRegion = 'southamerica-east1';
+/// Moneda del hogar.
+const householdCurrency = 'UYU';

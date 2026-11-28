@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../app/providers.dart';
 import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
-import '../../household/domain/household.dart';
+import '../../../core/firebase/firestore_paths.dart';
 import '../domain/expense.dart';
 import '../domain/expense_category.dart';
 import '../domain/split.dart';
@@ -52,18 +52,16 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     _paidBy = uid;
     _purchasedBy = uid;
     _beneficiary = uid;
-    final household = ref.read(currentHouseholdProvider).valueOrNull;
-    _participants = {...?household?.contributingMemberIds};
+    _participants = {...ref.read(memberIdsProvider)};
     _amount.addListener(_refresh);
     if (_isEdit) _load();
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final hid = ref.read(currentHouseholdIdProvider);
     final expense = await ref
         .read(expenseRepositoryProvider)
-        .watchOne(hid, widget.expenseId!)
+        .watchOne(widget.expenseId!)
         .first;
     if (!mounted) return;
     if (expense == null) {
@@ -122,22 +120,22 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   /// Participantes efectivos según el tipo de gasto.
-  List<String> _effectiveParticipants(Household household) => switch (_kind) {
+  List<String> _effectiveParticipants(_Home household) => switch (_kind) {
         ExpenseKind.individual => [if (_beneficiary != null) _beneficiary!],
-        ExpenseKind.family => household.contributingMemberIds,
+        ExpenseKind.family => household.memberIds,
         ExpenseKind.shared =>
           _participants.where(_people(household).contains).toList(),
       };
 
   /// Integrantes actuales más quienes ya figuraban en el gasto editado
   /// (ex integrantes), para no re-dividir un gasto viejo sin querer.
-  List<String> _people(Household household) => {
+  List<String> _people(_Home household) => {
         ...household.memberIds,
         ...?_original?.shares.keys,
       }.toList();
 
   /// Calcula las partes o lanza [SplitException] con un mensaje claro.
-  Map<String, int> _computeShares(Household household) {
+  Map<String, int> _computeShares(_Home household) {
     final total = Money.parse(_amount.text);
     if (total == null) throw const SplitException('Ingresá el importe.');
     final people = _effectiveParticipants(household);
@@ -176,7 +174,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     }
   }
 
-  void _save(Household household) {
+  void _save(_Home household) {
     if (!_form.currentState!.validate()) return;
     final Map<String, int> shares;
     try {
@@ -192,7 +190,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       merchant: _merchant.text,
       category: _category,
       amountMinor: Money.parse(_amount.text)!,
-      currency: household.currency,
+      currency: householdCurrency,
       date: _date,
       kind: _kind,
       splitMode: _kind == ExpenseKind.shared ? _mode : SplitMode.equal,
@@ -203,8 +201,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     // Captura el messenger antes de cerrar: el error puede llegar después.
     final messenger = ScaffoldMessenger.of(context);
     ref.read(expenseRepositoryProvider).save(
-          household.id,
           expense,
+          previous: _original,
           uid: uid,
           onFailure: (e) => messenger.showSnackBar(
             SnackBar(content: Text('No se guardó el gasto: ${e.message}')),
@@ -213,7 +211,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     context.pop();
   }
 
-  Future<void> _delete(Household household) async {
+  Future<void> _delete() async {
+    final original = _original;
+    if (original == null) return;
     final ok = await confirm(
       context,
       title: 'Eliminar gasto',
@@ -223,30 +223,26 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     );
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    ref.read(expenseRepositoryProvider).delete(
+          original,
+          onFailure: (e) => messenger.showSnackBar(
+            SnackBar(content: Text('No se eliminó: ${e.message}')),
+          ),
+        );
     context.pop();
-    try {
-      await ref
-          .read(expenseRepositoryProvider)
-          .delete(household.id, widget.expenseId!);
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final household = ref.watch(currentHouseholdProvider).valueOrNull;
+    final household = _Home(ref.watch(memberIdsProvider));
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
-    final role = ref.watch(currentRoleProvider);
     final uid = ref.watch(currentUidProvider);
 
-    if (household == null || _loading) {
+    if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final canDelete = _isEdit &&
-        (role.canManage || (role.canEdit && _original?.createdBy == uid));
-    final readOnly = !role.canEdit;
+    final canDelete = _isEdit && _original != null;
     // Integrantes actuales + ex integrantes que aparecen en el gasto.
     final names = {for (final m in members) m.uid: m.displayName};
     String nameOf(String id) =>
@@ -260,38 +256,32 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          readOnly ? 'Detalle del gasto' : (_isEdit ? 'Editar gasto' : 'Nuevo gasto'),
+          _isEdit ? 'Editar gasto' : 'Nuevo gasto',
         ),
         actions: [
           if (canDelete)
             IconButton(
               tooltip: 'Eliminar',
               icon: const Icon(Icons.delete_outline),
-              onPressed: () => _delete(household),
+              onPressed: _delete,
             ),
         ],
       ),
-      bottomNavigationBar: readOnly
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton(
-                  onPressed: () => _save(household),
-                  child: Text(_isEdit ? 'Guardar cambios' : 'Guardar gasto'),
-                ),
-              ),
-            ),
-      // AbsorbPointer va dentro del ListView para que los invitados puedan
-      // desplazarse aunque no puedan editar.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(
+            onPressed: () => _save(household),
+            child: Text(_isEdit ? 'Guardar cambios' : 'Guardar gasto'),
+          ),
+        ),
+      ),
       body: Form(
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            AbsorbPointer(
-              absorbing: readOnly,
-              child: Column(
+            Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
               TextFormField(
@@ -408,7 +398,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 nameOf: nameOf,
               ),
                 ],
-              ),
             ),
           ],
         ),
@@ -417,7 +406,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   List<Widget> _buildSplitSection(
-    Household household,
+    _Home household,
     String Function(String) nameOf,
   ) {
     switch (_kind) {
@@ -435,7 +424,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         return [
           Text(
             'Se divide en partes iguales entre: '
-            '${household.contributingMemberIds.map(nameOf).join(', ')}.',
+            '${household.memberIds.map(nameOf).join(', ')}.',
           ),
         ];
       case ExpenseKind.shared:
@@ -573,4 +562,10 @@ class _SharesPreview extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Integrantes disponibles para el formulario.
+class _Home {
+  const _Home(this.memberIds);
+  final List<String> memberIds;
 }

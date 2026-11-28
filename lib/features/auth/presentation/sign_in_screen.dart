@@ -13,16 +13,13 @@ class SignInScreen extends ConsumerStatefulWidget {
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _registering = false;
   bool _busy = false;
   bool _obscure = true;
 
   @override
   void dispose() {
-    _name.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -33,15 +30,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     setState(() => _busy = true);
     final auth = ref.read(authRepositoryProvider);
     try {
-      if (_registering) {
-        await auth.register(
-          name: _name.text,
-          email: _email.text,
-          password: _password.text,
-        );
-      } else {
-        await auth.signIn(_email.text, _password.text);
-      }
+      await auth.signIn(_email.text, _password.text);
       // El router redirige solo al detectar la sesión.
     } catch (e) {
       if (mounted) showError(context, e);
@@ -95,28 +84,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Las cuentas del hogar, claras para todos.',
+                        'Las cuentas de la casa, claras.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 32),
-                      if (_registering) ...[
-                        TextFormField(
-                          controller: _name,
-                          textCapitalization: TextCapitalization.words,
-                          autofillHints: const [AutofillHints.name],
-                          decoration: const InputDecoration(
-                            labelText: 'Tu nombre',
-                            prefixIcon: Icon(Icons.person_outline),
-                          ),
-                          validator: (v) => (v?.trim().length ?? 0) < 2
-                              ? 'Escribí tu nombre'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
                       TextFormField(
                         controller: _email,
                         keyboardType: TextInputType.emailAddress,
@@ -133,11 +107,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       TextFormField(
                         controller: _password,
                         obscureText: _obscure,
-                        autofillHints: [
-                          _registering
-                              ? AutofillHints.newPassword
-                              : AutofillHints.password,
-                        ],
+                        autofillHints: const [AutofillHints.password],
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
                           labelText: 'Contraseña',
@@ -153,20 +123,16 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                                 setState(() => _obscure = !_obscure),
                           ),
                         ),
-                        validator: (v) => (v?.length ?? 0) < 8
-                            ? 'Mínimo 8 caracteres'
-                            : null,
+                        validator: (v) =>
+                            (v ?? '').isEmpty ? 'Escribí tu contraseña' : null,
                       ),
-                      if (!_registering)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: _busy ? null : _forgotPassword,
-                            child: const Text('Olvidé mi contraseña'),
-                          ),
-                        )
-                      else
-                        const SizedBox(height: 16),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _busy ? null : _forgotPassword,
+                          child: const Text('Olvidé mi contraseña'),
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       FilledButton(
                         onPressed: _busy ? null : _submit,
@@ -177,19 +143,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                                   strokeWidth: 2.5,
                                 ),
                               )
-                            : Text(_registering ? 'Crear cuenta' : 'Ingresar'),
+                            : const Text('Ingresar'),
                       ),
-                      const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () =>
-                                setState(() => _registering = !_registering),
-                        child: Text(
-                          _registering
-                              ? 'Ya tengo cuenta'
-                              : '¿No tenés cuenta? Registrate',
+                      const SizedBox(height: 16),
+                      Text(
+                        'Las cuentas las crea quien administra el hogar.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
+                        textAlign: TextAlign.center,
                       ),
                     ],
                   ),

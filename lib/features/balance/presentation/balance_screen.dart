@@ -20,7 +20,6 @@ class BalanceScreen extends ConsumerWidget {
     final settlements = ref.watch(monthSettlementsProvider).valueOrNull ?? const [];
     final names = ref.watch(memberNamesProvider);
     final uid = ref.watch(currentUidProvider);
-    final canEdit = ref.watch(currentRoleProvider).canEdit;
     String nameOf(String id) =>
         id == uid ? 'Vos' : names[id] ?? 'Ex integrante';
 
@@ -59,16 +58,14 @@ class BalanceScreen extends ConsumerWidget {
                                     : '${nameOf(d.from)} le debe a ${nameOf(d.to)}',
                           ),
                           subtitle: Text(Money.format(d.amountMinor)),
-                          trailing: canEdit
-                              ? FilledButton.tonal(
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size(0, 40),
-                                  ),
-                                  onPressed: () =>
-                                      showSettleUpSheet(context, debt: d),
-                                  child: const Text('Saldar'),
-                                )
-                              : null,
+                          trailing: FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                            ),
+                            onPressed: () =>
+                                showSettleUpSheet(context, debt: d),
+                            child: const Text('Saldar'),
+                          ),
                         ),
                     ],
                   ),
@@ -143,7 +140,7 @@ class BalanceScreen extends ConsumerWidget {
                         ].join(' · '),
                       ),
                       trailing: Text(Money.format(p.amountMinor)),
-                      onLongPress: canEdit && p.id != null
+                      onLongPress: p.id != null
                           ? () => _deleteSettlement(context, ref, p)
                           : null,
                     ),
@@ -169,13 +166,12 @@ class BalanceScreen extends ConsumerWidget {
       destructive: true,
     );
     if (!ok || !context.mounted) return;
-    try {
-      await ref
-          .read(balanceRepositoryProvider)
-          .deleteSettlement(ref.read(currentHouseholdIdProvider), p.id!);
-    } catch (e) {
-      if (context.mounted) showError(context, e);
-    }
+    ref.read(balanceRepositoryProvider).deleteSettlement(
+          p,
+          onFailure: (e) {
+            if (context.mounted) showError(context, e);
+          },
+        );
   }
 }
 

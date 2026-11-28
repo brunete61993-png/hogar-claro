@@ -19,21 +19,17 @@ class ExpensesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final expenses = ref.watch(monthExpensesProvider);
-    final canEdit = ref.watch(currentRoleProvider).canEdit;
-    final pageSize = ref.watch(expensePageSizeProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gastos'),
         bottom: const MonthSwitcher(),
       ),
-      floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
-              icon: const Icon(Icons.add),
-              label: const Text('Gasto'),
-              onPressed: () => context.push(Routes.newExpense),
-            )
-          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.add),
+        label: const Text('Gasto'),
+        onPressed: () => context.push(Routes.newExpense),
+      ),
       body: AsyncBody<List<Expense>>(
         value: expenses,
         data: (list) {
@@ -41,16 +37,13 @@ class ExpensesScreen extends ConsumerWidget {
             return EmptyState(
               icon: Icons.receipt_long_outlined,
               title: 'Sin gastos este mes',
-              message: canEdit
-                  ? 'Cargá el primero con el botón +.'
-                  : 'Cuando el hogar cargue gastos, aparecerán acá.',
+              message: 'Cargá el primero con el botón +.',
             );
           }
           final groups = groupBy(
             list,
             (Expense e) => DateTime(e.date.year, e.date.month, e.date.day),
           );
-          final hasMore = list.length >= pageSize;
           return ListView(
             padding: const EdgeInsets.only(bottom: 96),
             children: [
@@ -61,16 +54,6 @@ class ExpensesScreen extends ConsumerWidget {
                 ),
                 for (final e in entry.value) ExpenseTile(expense: e),
               ],
-              if (hasMore)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: OutlinedButton(
-                    onPressed: () => ref
-                        .read(expensePageSizeProvider.notifier)
-                        .state = pageSize + 50,
-                    child: const Text('Ver más'),
-                  ),
-                ),
             ],
           );
         },

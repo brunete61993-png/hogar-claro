@@ -7,30 +7,30 @@ import '../features/balance/presentation/balance_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/expenses/presentation/expense_form_screen.dart';
 import '../features/expenses/presentation/expenses_screen.dart';
-import '../features/household/presentation/household_screen.dart';
-import '../features/household/presentation/welcome_screen.dart';
+import '../features/members/presentation/profile_setup_screen.dart';
+import '../features/settings/presentation/settings_screen.dart';
 import 'home_shell.dart';
 import 'providers.dart';
 
 abstract final class Routes {
   static const splash = '/splash';
   static const signIn = '/ingresar';
-  static const welcome = '/bienvenida';
+  static const profile = '/perfil';
   static const dashboard = '/';
   static const expenses = '/gastos';
   static const newExpense = '/gastos/nuevo';
   static String editExpense(String id) => '/gastos/$id';
   static const balance = '/balance';
-  static const household = '/hogar';
+  static const settings = '/ajustes';
 }
 
-/// Notifica al router cuando cambia la sesión o la lista de hogares,
-/// para reevaluar `redirect`.
+/// Notifica al router cuando cambia la sesión o el perfil propio, para
+/// reevaluar `redirect`.
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref<Object?> ref) {
     ref
       ..listen(authStateProvider, (_, __) => notifyListeners())
-      ..listen(myHouseholdsProvider, (_, __) => notifyListeners());
+      ..listen(myProfileProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -46,19 +46,19 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final auth = ref.read(authStateProvider);
-      final households = ref.read(myHouseholdsProvider);
+      final profile = ref.read(myProfileProvider);
       final loc = state.matchedLocation;
 
       if (auth.isLoading) return Routes.splash;
       if (auth.valueOrNull == null) {
         return loc == Routes.signIn ? null : Routes.signIn;
       }
-      if (households.isLoading && !households.hasValue) return Routes.splash;
-      final hasHousehold = households.valueOrNull?.isNotEmpty ?? false;
-      if (!hasHousehold) {
-        return loc == Routes.welcome ? null : Routes.welcome;
+      if (profile.isLoading && !profile.hasValue) return Routes.splash;
+      // Primer ingreso: elegir el nombre visible.
+      if (profile.hasValue && profile.value == null) {
+        return loc == Routes.profile ? null : Routes.profile;
       }
-      if (loc == Routes.signIn || loc == Routes.welcome || loc == Routes.splash) {
+      if (loc == Routes.signIn || loc == Routes.profile || loc == Routes.splash) {
         return Routes.dashboard;
       }
       return null;
@@ -71,7 +71,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: Routes.signIn, builder: (_, __) => const SignInScreen()),
-      GoRoute(path: Routes.welcome, builder: (_, __) => const WelcomeScreen()),
+      GoRoute(
+        path: Routes.profile,
+        builder: (_, __) => const ProfileSetupScreen(),
+      ),
       // Formularios a pantalla completa, por encima de la barra inferior.
       GoRoute(
         path: Routes.newExpense,
@@ -87,30 +90,38 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => HomeShell(shell: shell),
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: Routes.dashboard,
-              builder: (_, __) => const DashboardScreen(),
-            ),
-          ],),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: Routes.expenses,
-              builder: (_, __) => const ExpensesScreen(),
-            ),
-          ],),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: Routes.balance,
-              builder: (_, __) => const BalanceScreen(),
-            ),
-          ],),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: Routes.household,
-              builder: (_, __) => const HouseholdScreen(),
-            ),
-          ],),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.dashboard,
+                builder: (_, __) => const DashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.expenses,
+                builder: (_, __) => const ExpensesScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.balance,
+                builder: (_, __) => const BalanceScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.settings,
+                builder: (_, __) => const SettingsScreen(),
+              ),
+            ],
+          ),
         ],
       ),
     ],

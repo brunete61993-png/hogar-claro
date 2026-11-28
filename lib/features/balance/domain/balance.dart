@@ -35,6 +35,9 @@ class Settlement {
   final String? note;
   final String? createdBy;
 
+  /// Mes con el que se guarda y se suma a los totales.
+  String get monthKeyForStorage => MonthKey.fromDate(date).id;
+
   Map<String, dynamic> toFirestore(String uid) {
     // Mediodía local, igual que en los gastos (ver Expense.toFirestore).
     final day = DateTime(date.year, date.month, date.day, 12);

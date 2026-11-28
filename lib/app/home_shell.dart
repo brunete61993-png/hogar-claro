@@ -12,7 +12,7 @@ class HomeShell extends StatelessWidget {
     (Icons.space_dashboard_outlined, Icons.space_dashboard, 'Resumen'),
     (Icons.receipt_long_outlined, Icons.receipt_long, 'Gastos'),
     (Icons.balance_outlined, Icons.balance, 'Balance'),
-    (Icons.home_outlined, Icons.home, 'Hogar'),
+    (Icons.settings_outlined, Icons.settings, 'Ajustes'),
   ];
 
   void _go(int index) =>

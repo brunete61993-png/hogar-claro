@@ -16,25 +16,21 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final household = ref.watch(currentHouseholdProvider).valueOrNull;
     final stats = ref.watch(monthStatsProvider);
     final trend = ref.watch(trendProvider).valueOrNull ?? const [];
     final ledger = ref.watch(ledgerProvider).valueOrNull ?? const {};
     final uid = ref.watch(currentUidProvider);
-    final canEdit = ref.watch(currentRoleProvider).canEdit;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(household?.name ?? 'Resumen'),
+        title: const Text('Nuestra casa'),
         bottom: const MonthSwitcher(),
       ),
-      floatingActionButton: canEdit
-          ? FloatingActionButton(
-              tooltip: 'Nuevo gasto',
-              onPressed: () => context.push(Routes.newExpense),
-              child: const Icon(Icons.add),
-            )
-          : null,
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Nuevo gasto',
+        onPressed: () => context.push(Routes.newExpense),
+        child: const Icon(Icons.add),
+      ),
       body: AsyncBody<MonthlyStats>(
         value: stats,
         data: (s) {

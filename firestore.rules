@@ -1,39 +1,20 @@
 rules_version = '2';
 
-// Modelo de seguridad
-// -------------------
-// • La pertenencia y el rol viven en households/{hid}.roles (uid → rol).
-//   Solo las Cloud Functions modifican roles y memberIds.
-// • Los agregados (monthlyStats, ledger) solo los escribe el servidor.
-// • Los gastos y pagos se escriben desde el cliente (funciona offline);
-//   las reglas validan forma, tipos y permisos. La suma de partes la
-//   verifica la función onExpenseWritten (las reglas no pueden sumar mapas).
+// Hogar Claro — un solo hogar compartido.
+//
+// Solo entran las cuentas creadas desde la consola de Firebase
+// (Authentication → Usuarios → Agregar usuario). El registro público debe
+// estar DESACTIVADO en Authentication → Configuración → Acciones del
+// usuario ("Habilitar creación"), así nadie más puede crearse una cuenta.
+//
+// Los totales (monthlyStats, ledger) los mantiene la app en el mismo lote
+// atómico que cada gasto, con incrementos.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() {
       return request.auth != null;
-    }
-
-    function household(hid) {
-      return get(/databases/$(database)/documents/households/$(hid)).data;
-    }
-
-    function roleIn(hid) {
-      return household(hid).roles.get(request.auth.uid, null);
-    }
-
-    function isMember(hid) {
-      return signedIn() && roleIn(hid) != null;
-    }
-
-    function isEditor(hid) {
-      return signedIn() && roleIn(hid) in ['admin', 'member'];
-    }
-
-    function isAdmin(hid) {
-      return signedIn() && roleIn(hid) == 'admin';
     }
 
     function monthKeyOf(ts) {
@@ -44,135 +25,84 @@ service cloud.firestore {
       return v is int && v > 0 && v < 100000000000;
     }
 
-    // ---------------------------------------------------------------- users
-    match /users/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+    // ------------------------------------------------------------ members
+    match /members/{uid} {
+      allow read: if signedIn();
+      // Cada persona solo edita su propio perfil.
       allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'updatedAt'])
         && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() <= 60;
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 30;
       allow delete: if false;
     }
 
-    // ---------------------------------------------------------- invitations
-    match /invites/{code} {
-      allow read, write: if false; // solo Cloud Functions
+    // ----------------------------------------------------------- expenses
+    match /expenses/{eid} {
+      function validExpense(d) {
+        return d.keys().hasOnly([
+            'description', 'merchant', 'category', 'amountMinor', 'currency',
+            'date', 'monthKey', 'kind', 'splitMode', 'purchasedBy', 'paidBy',
+            'participants', 'shares', 'createdBy', 'createdAt', 'updatedAt',
+            'updatedBy'])
+          && d.description is string && d.description.size() <= 120
+          && (d.merchant == null || (d.merchant is string && d.merchant.size() <= 80))
+          && d.category is string && d.category.size() <= 32
+          && isAmount(d.amountMinor)
+          && d.date is timestamp
+          && d.monthKey == monthKeyOf(d.date)
+          && d.kind in ['shared', 'individual', 'family']
+          && d.splitMode in ['equal', 'percentage', 'amount']
+          && d.paidBy is string
+          && d.purchasedBy is string
+          && d.participants is list
+          && d.participants.size() >= 1 && d.participants.size() <= 10
+          && d.shares is map
+          && d.shares.size() == d.participants.size()
+          && d.shares.keys().hasOnly(d.participants)
+          && d.updatedBy == request.auth.uid;
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn() && validExpense(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if signedIn() && validExpense(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if signedIn();
     }
 
-    // ------------------------------------------------------------ households
-    match /households/{hid} {
-      // La consulta `where memberIds array-contains uid` cumple esta regla.
-      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
-      allow create, delete: if false;
-      // El administrador solo puede renombrar o cambiar la moneda.
-      allow update: if isAdmin(hid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'currency'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2
-        && request.resource.data.name.size() <= 60
-        && request.resource.data.currency in ['UYU', 'USD'];
+    // -------------------------------------------------------- settlements
+    match /settlements/{sid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+             'fromUid', 'toUid', 'amountMinor', 'date', 'monthKey', 'note',
+             'createdBy', 'createdAt'])
+        && request.resource.data.fromUid is string
+        && request.resource.data.toUid is string
+        && request.resource.data.fromUid != request.resource.data.toUid
+        && isAmount(request.resource.data.amountMinor)
+        && request.resource.data.date is timestamp
+        && request.resource.data.monthKey == monthKeyOf(request.resource.data.date)
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if false; // se anulan y se cargan de nuevo
+      allow delete: if signedIn();
+    }
 
-      match /members/{uid} {
-        allow read: if isMember(hid);
-        allow write: if false;
-      }
+    // ------------------------------------------------------------ totales
+    match /monthlyStats/{monthId} {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && monthId.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && request.resource.data.keys().hasOnly([
+             'totalMinor', 'expenseCount', 'byCategory', 'paidBy',
+             'consumedBy', 'net', 'updatedAt']);
+    }
 
-      match /monthlyStats/{monthId} {
-        allow read: if isMember(hid);
-        allow write: if false;
-      }
-
-      match /ledger/{docId} {
-        allow read: if isMember(hid);
-        allow write: if false;
-      }
-
-      match /_processedEvents/{eventId} {
-        allow read, write: if false;
-      }
-
-      // ------------------------------------------------------------ expenses
-      match /expenses/{eid} {
-        function validExpense(d, allowedPeople) {
-          return d.keys().hasOnly([
-              'description', 'merchant', 'category', 'amountMinor', 'currency',
-              'date', 'monthKey', 'kind', 'splitMode', 'purchasedBy', 'paidBy',
-              'participants', 'shares', 'createdBy', 'createdAt', 'updatedAt',
-              'updatedBy', 'integrity'])
-            && d.description is string && d.description.size() <= 120
-            && (d.merchant == null || (d.merchant is string && d.merchant.size() <= 80))
-            && d.category is string && d.category.size() <= 32
-            && isAmount(d.amountMinor)
-            && d.currency is string && d.currency.size() == 3
-            && d.date is timestamp
-            && d.monthKey == monthKeyOf(d.date)
-            && d.kind in ['shared', 'individual', 'family']
-            && d.splitMode in ['equal', 'percentage', 'amount']
-            && d.paidBy is string && d.paidBy in allowedPeople
-            && d.purchasedBy is string && d.purchasedBy in allowedPeople
-            && d.participants is list
-            && d.participants.size() >= 1 && d.participants.size() <= 20
-            && d.participants.hasOnly(allowedPeople)
-            && d.shares is map
-            && d.shares.size() == d.participants.size()
-            && d.shares.keys().hasOnly(d.participants)
-            && d.updatedBy == request.auth.uid
-            && d.updatedAt == request.time;
-        }
-
-        allow read: if isMember(hid);
-
-        allow create: if isEditor(hid)
-          && validExpense(request.resource.data, household(hid).memberIds)
-          && request.resource.data.createdBy == request.auth.uid
-          && request.resource.data.createdAt == request.time
-          && !('integrity' in request.resource.data);
-
-        // Edita quien lo creó o un administrador. Se permite mantener ex
-        // integrantes que ya figuraban en el gasto.
-        allow update: if isEditor(hid)
-          && (resource.data.createdBy == request.auth.uid || isAdmin(hid))
-          && validExpense(
-               request.resource.data,
-               household(hid).memberIds
-                 .concat(resource.data.participants)
-                 .concat([resource.data.paidBy, resource.data.purchasedBy]))
-          && request.resource.data.createdBy == resource.data.createdBy
-          && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.get('integrity', null) == resource.data.get('integrity', null);
-
-        allow delete: if isEditor(hid)
-          && (resource.data.createdBy == request.auth.uid || isAdmin(hid));
-      }
-
-      // ----------------------------------------------------------- settlements
-      match /settlements/{sid} {
-        allow read: if isMember(hid);
-
-        allow create: if isEditor(hid)
-          && request.resource.data.keys().hasOnly([
-               'fromUid', 'toUid', 'amountMinor', 'date', 'monthKey', 'note',
-               'createdBy', 'createdAt'])
-          && request.resource.data.fromUid is string
-          && request.resource.data.toUid is string
-          && request.resource.data.fromUid != request.resource.data.toUid
-          // Puede saldarse una deuda con un ex integrante: basta con que
-          // al menos una de las partes siga en el hogar.
-          && (request.resource.data.fromUid in household(hid).memberIds
-              || request.resource.data.toUid in household(hid).memberIds)
-          && isAmount(request.resource.data.amountMinor)
-          && request.resource.data.date is timestamp
-          && request.resource.data.monthKey == monthKeyOf(request.resource.data.date)
-          && (request.resource.data.note == null
-              || (request.resource.data.note is string && request.resource.data.note.size() <= 80))
-          && request.resource.data.createdBy == request.auth.uid
-          && request.resource.data.createdAt == request.time;
-
-        // Los pagos no se editan: se anulan (borran) y se cargan de nuevo.
-        allow update: if false;
-        allow delete: if isEditor(hid)
-          && (resource.data.createdBy == request.auth.uid || isAdmin(hid));
-      }
+    match /ledger/{docId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && docId == 'state'
+        && request.resource.data.keys().hasOnly(['net', 'updatedAt']);
     }
   }
 }
