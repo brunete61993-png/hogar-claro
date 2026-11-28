@@ -127,11 +127,21 @@ jobs:
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           retention-days: 30
 
-      - name: Crear Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar versión con la APK
+        # Cada compilación de main (o etiqueta v*) queda como una versión en
+        # la sección Releases del repo, con la APK lista para descargar desde
+        # el celular. En main, la etiqueta se crea sola: v1.0.<número>.
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          name: Hogar Claro ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            Instalá **app-arm64-v8a-release.apk** en tu teléfono (sirve para casi todos los Android actuales).
+            Si no instala, probá con **app-release.apk** (universal).
           files: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          generate_release_notes: true
