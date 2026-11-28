@@ -12,6 +12,7 @@ class Contribution {
     this.totalMinor = 0,
     this.expenseCount = 0,
     this.byCategory = const {},
+    this.byNature = const {},
     this.paidBy = const {},
     this.incomeMinor = 0,
     this.incomeBy = const {},
@@ -21,6 +22,9 @@ class Contribution {
   final int totalMinor;
   final int expenseCount;
   final Map<String, int> byCategory;
+
+  /// 'fixed' / 'variable' → total.
+  final Map<String, int> byNature;
   final Map<String, int> paidBy;
   final int incomeMinor;
   final Map<String, int> incomeBy;
@@ -32,6 +36,7 @@ class Contribution {
       totalMinor: e.amountMinor,
       expenseCount: 1,
       byCategory: {e.categoryId: e.amountMinor},
+      byNature: {e.nature.id: e.amountMinor},
       paidBy: {e.paidBy: e.amountMinor},
     );
   }
@@ -53,6 +58,7 @@ class Contribution {
       totalMinor: -totalMinor,
       expenseCount: -expenseCount,
       byCategory: neg(byCategory),
+      byNature: neg(byNature),
       paidBy: neg(paidBy),
       incomeMinor: -incomeMinor,
       incomeBy: neg(incomeBy),
@@ -63,7 +69,7 @@ class Contribution {
       totalMinor == 0 &&
       expenseCount == 0 &&
       incomeMinor == 0 &&
-      [byCategory, paidBy, incomeBy].every((m) => m.isEmpty);
+      [byCategory, byNature, paidBy, incomeBy].every((m) => m.isEmpty);
 
   /// Combina contribuciones por mes, descartando ceros.
   /// Para una edición: `merge([antes.negate(), después])`.
@@ -83,6 +89,7 @@ class Contribution {
         totalMinor: prev.totalMinor + c.totalMinor,
         expenseCount: prev.expenseCount + c.expenseCount,
         byCategory: add(prev.byCategory, c.byCategory),
+        byNature: add(prev.byNature, c.byNature),
         paidBy: add(prev.paidBy, c.paidBy),
         incomeMinor: prev.incomeMinor + c.incomeMinor,
         incomeBy: add(prev.incomeBy, c.incomeBy),

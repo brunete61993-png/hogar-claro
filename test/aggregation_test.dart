@@ -3,6 +3,7 @@ import 'package:hogar_claro/core/utils/month_key.dart';
 import 'package:hogar_claro/features/balance/domain/aggregation.dart';
 import 'package:hogar_claro/features/balance/domain/balance.dart';
 import 'package:hogar_claro/features/expenses/domain/expense.dart';
+import 'package:hogar_claro/features/expenses/domain/expense_nature.dart';
 import 'package:hogar_claro/features/expenses/domain/split.dart';
 
 Expense _expense({
@@ -10,10 +11,12 @@ Expense _expense({
   String paidBy = 'bruno',
   DateTime? date,
   String category = 'supermarket',
+  ExpenseNature nature = ExpenseNature.variable,
 }) =>
     Expense(
       description: 'Súper',
       categoryId: category,
+      nature: nature,
       amountMinor: amount,
       currency: 'UYU',
       date: date ?? DateTime(2026, 11, 10),
@@ -38,6 +41,7 @@ MonthlyStats _stats(Contribution c) => MonthlyStats(
       totalMinor: c.totalMinor,
       expenseCount: c.expenseCount,
       byCategory: c.byCategory,
+      byNature: c.byNature,
       paidBy: c.paidBy,
       incomeMinor: c.incomeMinor,
       incomeBy: c.incomeBy,
@@ -135,10 +139,41 @@ void main() {
       totalMinor: ok.totalMinor,
       expenseCount: ok.expenseCount,
       byCategory: ok.byCategory,
+      byNature: ok.byNature,
       paidBy: ok.paidBy,
       incomeMinor: ok.incomeMinor,
       incomeBy: const {}, // lo que dejaba la versión 1.0.9
     );
     expect(broken.isInconsistent, isTrue);
+  });
+
+  test('separa gastos fijos y variables', () {
+    final stats = _stats(
+      Contribution.merge([
+        Contribution.ofExpense(
+          _expense(amount: 2500000, category: 'rent', nature: ExpenseNature.fixed),
+        ),
+        Contribution.ofExpense(_expense(amount: 800000)),
+        Contribution.ofExpense(_expense(amount: 200000)),
+      ]).single,
+    );
+    expect(stats.fixedMinor, 2500000);
+    expect(stats.variableMinor, 1000000);
+    expect(stats.isInconsistent, isFalse);
+  });
+
+  test('cambiar de variable a fijo mueve el importe', () {
+    final delta = Contribution.merge([
+      Contribution.ofExpense(_expense())?.negate(),
+      Contribution.ofExpense(_expense(nature: ExpenseNature.fixed)),
+    ]).single;
+    expect(delta.byNature, {'variable': -100000, 'fixed': 100000});
+    expect(delta.totalMinor, 0);
+  });
+
+  test('sugerencia por categoría', () {
+    expect(ExpenseNature.suggestedFor('rent'), ExpenseNature.fixed);
+    expect(ExpenseNature.suggestedFor('utilities'), ExpenseNature.fixed);
+    expect(ExpenseNature.suggestedFor('supermarket'), ExpenseNature.variable);
   });
 }

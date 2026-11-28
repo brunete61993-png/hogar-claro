@@ -124,6 +124,7 @@ class BalanceRepository {
         'totalMinor': total?.totalMinor ?? 0,
         'expenseCount': total?.expenseCount ?? 0,
         'byCategory': total?.byCategory ?? const <String, int>{},
+        'byNature': total?.byNature ?? const <String, int>{},
         'paidBy': total?.paidBy ?? const <String, int>{},
         'incomeMinor': total?.incomeMinor ?? 0,
         'incomeBy': total?.incomeBy ?? const <String, int>{},

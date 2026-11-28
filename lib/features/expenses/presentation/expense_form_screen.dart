@@ -9,6 +9,7 @@ import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/money/money.dart';
 import '../../../core/widgets/common.dart';
 import '../domain/expense.dart';
+import '../domain/expense_nature.dart';
 import '../../categories/presentation/category_dialogs.dart';
 import '../domain/split.dart';
 
@@ -34,6 +35,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   bool _loading = false;
   Expense? _original;
   String _category = 'supermarket';
+  ExpenseNature _nature = ExpenseNature.variable;
+
+  /// Si el usuario eligió fijo/variable a mano, cambiar la categoría ya no
+  /// lo modifica.
+  bool _natureTouched = false;
   DateTime _date = DateTime.now();
   String? _paidBy;
 
@@ -69,6 +75,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _description.text = expense.description;
       _merchant.text = expense.merchant ?? '';
       _category = expense.categoryId;
+      _nature = expense.nature;
+      _natureTouched = true;
       _date = expense.date;
       _paidBy = expense.paidBy;
     });
@@ -81,6 +89,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     _merchant.dispose();
     super.dispose();
   }
+
+  void _selectCategory(String id) => setState(() {
+        _category = id;
+        if (!_natureTouched) _nature = ExpenseNature.suggestedFor(id);
+      });
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -108,6 +121,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       description: _description.text,
       merchant: _merchant.text,
       categoryId: _category,
+      nature: _nature,
       amountMinor: amount,
       currency: householdCurrency,
       date: _date,
@@ -255,6 +269,33 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               onChanged: (v) => setState(() => _paidBy = v),
               validator: (v) => v == null ? 'Elegí una persona' : null,
             ),
+            const SizedBox(height: 16),
+            SegmentedButton<ExpenseNature>(
+              segments: [
+                for (final n in ExpenseNature.values)
+                  ButtonSegment(
+                    value: n,
+                    icon: Icon(n.icon),
+                    label: Text(n.label),
+                  ),
+              ],
+              selected: {_nature},
+              onSelectionChanged: (v) => setState(() {
+                _nature = v.first;
+                _natureTouched = true;
+              }),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text(
+                _nature == ExpenseNature.fixed
+                    ? 'Se repite igual cada mes (alquiler, UTE, internet…).'
+                    : 'Cambia de un mes a otro (súper, salidas, nafta…).',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(top: 24, bottom: 8),
               child: Text('Categoría', style: theme.textTheme.titleSmall),
@@ -273,7 +314,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                       avatar: Icon(c.icon, size: 18, color: c.color),
                       label: Text(c.label),
                       selected: c.id == _category,
-                      onSelected: (_) => setState(() => _category = c.id),
+                      onSelected: (_) => _selectCategory(c.id),
                     ),
                   ),
                 if (!categories.any((c) => c.id == _category))
@@ -288,7 +329,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   label: const Text('Nueva'),
                   onPressed: () async {
                     final id = await showNewCategoryDialog(context);
-                    if (id != null) setState(() => _category = id);
+                    if (id != null) _selectCategory(id);
                   },
                 ),
               ],

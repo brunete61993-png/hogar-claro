@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/utils/month_key.dart';
+import 'expense_nature.dart';
 import 'split.dart';
 
 class Expense {
@@ -9,6 +10,7 @@ class Expense {
     required this.description,
     this.merchant,
     required this.categoryId,
+    required this.nature,
     required this.amountMinor,
     required this.currency,
     required this.date,
@@ -30,6 +32,8 @@ class Expense {
       description: d['description'] as String? ?? '',
       merchant: d['merchant'] as String?,
       categoryId: d['category'] as String? ?? 'other',
+      nature: ExpenseNature.fromId(d['nature'] as String?) ??
+          ExpenseNature.suggestedFor(d['category'] as String? ?? 'other'),
       amountMinor: (d['amountMinor'] as num?)?.toInt() ?? 0,
       currency: d['currency'] as String? ?? 'UYU',
       date: (d['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -49,6 +53,9 @@ class Expense {
   final String? merchant;
   /// Id de la categoría (base o propia, ver Category).
   final String categoryId;
+
+  /// Fijo o variable.
+  final ExpenseNature nature;
   final int amountMinor;
   final String currency;
   final DateTime date;
@@ -90,6 +97,7 @@ class Expense {
       'description': description.trim(),
       'merchant': (merchant?.trim().isEmpty ?? true) ? null : merchant!.trim(),
       'category': categoryId,
+      'nature': nature.id,
       'amountMinor': amountMinor,
       'currency': currency,
       'date': Timestamp.fromDate(day),

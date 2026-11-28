@@ -11,6 +11,7 @@ import '../../../core/utils/strings.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/month_switcher.dart';
 import '../domain/expense.dart';
+import '../domain/expense_nature.dart';
 
 class ExpensesScreen extends ConsumerWidget {
   const ExpensesScreen({super.key});
@@ -120,7 +121,7 @@ class ExpenseTile extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        'Pagó $payer · $detail',
+        'Pagó $payer · $detail${e.nature == ExpenseNature.fixed ? ' · Fijo' : ''}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

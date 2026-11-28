@@ -41,13 +41,14 @@ service cloud.firestore {
     match /expenses/{eid} {
       function validExpense(d) {
         return d.keys().hasOnly([
-            'description', 'merchant', 'category', 'amountMinor', 'currency',
+            'description', 'merchant', 'category', 'nature', 'amountMinor', 'currency',
             'date', 'monthKey', 'kind', 'splitMode', 'purchasedBy', 'paidBy',
             'participants', 'shares', 'createdBy', 'createdAt', 'updatedAt',
             'updatedBy'])
           && d.description is string && d.description.size() <= 120
           && (d.merchant == null || (d.merchant is string && d.merchant.size() <= 80))
           && d.category is string && d.category.size() <= 32
+          && (!('nature' in d) || d.nature in ['fixed', 'variable'])
           && isAmount(d.amountMinor)
           && d.date is timestamp
           && d.monthKey == monthKeyOf(d.date)
@@ -118,7 +119,7 @@ service cloud.firestore {
         && monthId.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
         // consumedBy y net quedan de versiones anteriores de la app.
         && request.resource.data.keys().hasOnly([
-             'totalMinor', 'expenseCount', 'byCategory', 'paidBy',
+             'totalMinor', 'expenseCount', 'byCategory', 'byNature', 'paidBy',
              'incomeMinor', 'incomeBy', 'consumedBy', 'net', 'updatedAt']);
     }
   }

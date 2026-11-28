@@ -51,12 +51,24 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _TopCategory(stats: s),
+                const SizedBox(height: 12),
+                _CardSection(
+                  title: 'Fijos y variables',
+                  child: FixedVariableSummary(stats: s, previous: previous),
+                ),
               ],
               if (trend.any((m) => m.totalMinor > 0 || m.incomeMinor > 0)) ...[
                 const SizedBox(height: 12),
                 _CardSection(
                   title: 'Ingresos y gastos, últimos 6 meses',
                   child: MonthlyTrendChart(months: trend),
+                ),
+              ],
+              if (trend.where((m) => m.totalMinor > 0).length >= 2) ...[
+                const SizedBox(height: 12),
+                _CardSection(
+                  title: 'Fijos y variables, últimos 6 meses',
+                  child: FixedVariableTrendChart(months: trend),
                 ),
               ],
               if (s.totalMinor == 0)

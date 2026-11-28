@@ -26,6 +26,7 @@ void addTotalsToBatch(
         if (d.expenseCount != 0)
           'expenseCount': FieldValue.increment(d.expenseCount),
         if (d.byCategory.isNotEmpty) 'byCategory': inc(d.byCategory),
+        if (d.byNature.isNotEmpty) 'byNature': inc(d.byNature),
         if (d.paidBy.isNotEmpty) 'paidBy': inc(d.paidBy),
         if (d.incomeMinor != 0) 'incomeMinor': FieldValue.increment(d.incomeMinor),
         if (d.incomeBy.isNotEmpty) 'incomeBy': inc(d.incomeBy),

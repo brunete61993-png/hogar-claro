@@ -102,6 +102,7 @@ class MonthlyStats {
     required this.totalMinor,
     required this.expenseCount,
     required this.byCategory,
+    this.byNature = const {},
     required this.paidBy,
     required this.incomeMinor,
     required this.incomeBy,
@@ -128,6 +129,7 @@ class MonthlyStats {
       totalMinor: (d['totalMinor'] as num?)?.toInt() ?? 0,
       expenseCount: (d['expenseCount'] as num?)?.toInt() ?? 0,
       byCategory: _intMap(d['byCategory']),
+      byNature: _intMap(d['byNature']),
       paidBy: _intMap(d['paidBy']),
       incomeMinor: (d['incomeMinor'] as num?)?.toInt() ?? 0,
       incomeBy: _intMap(d['incomeBy']),
@@ -142,6 +144,12 @@ class MonthlyStats {
 
   /// categoría → total gastado.
   final Map<String, int> byCategory;
+
+  /// 'fixed' / 'variable' → total gastado.
+  final Map<String, int> byNature;
+
+  int get fixedMinor => byNature['fixed'] ?? 0;
+  int get variableMinor => byNature['variable'] ?? 0;
 
   /// uid → cuánto gastó (pagó de su bolsillo).
   final Map<String, int> paidBy;
@@ -167,7 +175,8 @@ class MonthlyStats {
     int sum(Map<String, int> m) => m.values.fold(0, (a, b) => a + b);
     return sum(incomeBy) != incomeMinor ||
         sum(paidBy) != totalMinor ||
-        sum(byCategory) != totalMinor;
+        sum(byCategory) != totalMinor ||
+        sum(byNature) != totalMinor;
   }
 
   static Map<String, int> _intMap(Object? raw) => raw is Map
